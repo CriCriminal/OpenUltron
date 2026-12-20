@@ -1,3 +1,4 @@
+# Adaptación al español de Colombia, 2026-12-20.
 """Ultron's voice: a deep Edge neural voice plus a metallic, layered effect.
 
 Used by the desktop app, the HUD (/v1/ultron/speak) and Telegram voice notes.
@@ -15,7 +16,7 @@ import threading
 
 import numpy as np
 
-VOICE = os.environ.get("ULTRON_VOICE", "en-US-ChristopherNeural")
+VOICE = os.environ.get("ULTRON_VOICE", "es-CO-GonzaloNeural")
 PITCH = os.environ.get("ULTRON_PITCH", "-12Hz")
 RATE = os.environ.get("ULTRON_RATE", "-6%")
 # Hindi (Devanagari) read by an English voice comes out mangled: it gets a Hindi voice.
