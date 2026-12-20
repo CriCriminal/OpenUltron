@@ -1,3 +1,4 @@
+# Adaptación al español de Colombia, 2026-12-20.
 """Ultron brain: chat via OmniRoute with Gmail tools, shared by voice + Telegram.
 
 The model may *read* mail and *draft* mail. It can never send: a draft is
@@ -100,13 +101,15 @@ LOCAL_URL = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
 LOCAL_MODEL = os.environ.get("OMNIROUTE_LOCAL_FALLBACK", "qwen3.5:2b")
 
 _YES = re.compile(
+    r"^\s*(?:(?:sí|confirmo|sí,? confirmo)(?:,? por favor)?[.!]?\s*$)|"
     r"^\s*(yes|yeah|yep|yup|ok(ay)?|sure|send( it| now)?|go ahead|confirm(ed)?|do it|"
     # Up to two polite words, so "yes, please, Ultron" is long enough for Voice ID.
     r"haan?|ha|ji|bhej( do|o)?|haan bhej( do)?)\b[\s.!,]*((please|sir|ultron)[\s.!,]*){0,2}$",
     re.I,
 )
-_NO = re.compile(r"^\s*(no|nope|nah|cancel|stop|don'?t|mat|nahi|rehne do)\b", re.I)
+_NO = re.compile(r"^\s*(no|nope|nah|cancela|cancelar|detente|cancel|stop|don'?t|mat|nahi|rehne do)\b", re.I)
 _YES_AND = re.compile(
+    r"^\s*(?:(?:sí|confirmo|sí,? confirmo)(?:,? por favor)?[.!]?\s*$)|"
     r"^\s*(yes|yeah|yep|ok(ay)?|sure|go ahead|haan?)\b[\s,.!]*(.*)$", re.I
 )
 _YES_FILLER = set("the it that this please now app ultron sir and".split())
@@ -885,7 +888,7 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
             log_action(conv, f"approved:{draft['action']}", draft["args"], result)
             return result
         if _NO.match(last):
-            return "Okay, cancelled."
+            return "Acción cancelada."
     elif _YES.match(last):
         try:
             send_email(draft["to"], draft["subject"], draft["body"])
@@ -895,12 +898,12 @@ def _approved(conv: str, draft: dict[str, Any], last: str) -> str | None:
                 {"to": draft["to"], "subject": draft["subject"]},
                 "sent",
             )
-            return f"Done. Your email to {_who(draft['to'])} has been sent."
+            return f"Correo enviado a {_who(draft['to'])}."
         except Exception as exc:
             logger.warning("Sending email failed: %s", exc)
-            return f"I couldn't send that email: {exc}"
+            return f"No pude enviar el correo: {exc}"
     if _NO.match(last):
-        return "Okay, I've discarded that draft."
+        return "Borrador descartado."
     return None  # anything else: the draft is dropped and the message handled normally
 
 
@@ -1303,6 +1306,17 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
 
 def _instant(conv: str, said: str) -> str | None:
     text = _FILLER.sub("", said.strip())
+    spanish = text.casefold().removesuffix(", por favor")
+    if spanish in {"qué hora es", "que hora es", "dime la hora"}:
+        return f"Hora local: {datetime.now():%H:%M}."
+    if spanish in {"qué fecha es hoy", "qué día es hoy", "fecha de hoy"}:
+        return f"Hoy es {datetime.now():%d/%m/%Y}."
+    text = {
+        "abre la calculadora": "open calculator",
+        "abre el bloc de notas": "open notepad",
+        "sube el volumen": "volume up",
+        "baja el volumen": "volume down",
+    }.get(spanish, text)
     for pat, act in _INSTANT:
         m = pat.fullmatch(text)
         if not m:
