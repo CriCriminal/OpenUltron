@@ -1,0 +1,24 @@
+<!doctype html><html lang="es-CO"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ultrón · Privado</title><link rel="stylesheet" href="/hud.css">
+<style>
+body{background:#080305}button{color:inherit;cursor:pointer} .jv{--acc:#ff433d}
+.jv-panel h2{font:600 12px Consolas,monospace;letter-spacing:.15em;text-transform:uppercase;color:var(--acc);margin:4px 0 16px}
+.jv-panel dl{margin:0}.jv-panel dl div{display:flex;justify-content:space-between;gap:6px;border-top:1px solid var(--line);padding:11px 0;font-size:14px}
+dd{margin:0}.jv-panel dt,.jv-hint{color:var(--muted)}.jv-line{white-space:pre-wrap;overflow-wrap:anywhere}
+.jv-bar button,.jv-top button{padding:10px 14px;background:#290c0d;border:1px solid var(--line);border-radius:9px}
+.jv-bar input{color:white}.jv-log{z-index:2}.jv-top-right{gap:12px}#badge{color:#8cf4c8;font:12px monospace;letter-spacing:.1em}
+@media(max-width:800px){.jv-clock,.jv-sub{display:none}.jv-brand{font-size:14px}.jv-top{padding:12px}.jv-stage{overflow:auto}.jv-bar{margin-bottom:8px}}
+</style>
+<div class="jv jv-idle" id="panel"><div class="jv-grid"></div>
+<header class="jv-top"><div><div class="jv-brand">ULTRON</div><div class="jv-sub">Open Ultron · Nitish · ES-CO</div></div>
+<div class="jv-top-right"><span id="badge">● LOCAL</span><time class="jv-clock" id="clock"></time><button id="clear">Borrar chat</button></div></header>
+<main class="jv-stage">
+<aside class="jv-panel jv-log"><h2>Conversación</h2><div class="jv-log-body" id="chat" aria-live="polite"><p class="jv-hint">Escribe una consulta o pulsa la esfera para hablar. Pulsa de nuevo para terminar y revisa el texto antes de enviarlo.</p></div></aside>
+<div class="jv-core-wrap"><button class="jv-core" id="core" aria-label="Iniciar o detener el micrófono"><!--rings--><canvas class="jv-canvas"></canvas></button>
+<div class="jv-status"><span class="jv-dot"></span><span id="status" role="status">En espera</span></div>
+<div class="jv-mode-pills"><button class="jv-vis-pill" id="mic">Hablar</button><button class="jv-vis-pill" id="voice">Voz apagada</button></div></div>
+<div class="jv-right"><aside class="jv-panel"><h2>Sistema</h2><dl>
+<div><dt>Modelo</dt><dd>Qwen 3.5 · 9B</dd></div><div><dt>Motor</dt><dd>Ollama</dd></div><div><dt>Dictado</dt><dd>Whisper · ES</dd></div><div><dt>Micrófono</dt><dd id="device">Apagado</dd></div></dl></aside>
+<aside class="jv-panel"><h2>Privacidad</h2><dl><div><dt>Historial</dt><dd>En memoria</dd></div><div><dt>Cámara</dt><dd>Bloqueada</dd></div><div><dt>Piloto</dt><dd>Desactivado</dd></div></dl><p class="jv-hint">Sin respaldo en la nube. Esc detiene la respuesta o descarta el dictado.</p></aside></div>
+</main><form class="jv-bar" autocomplete="off"><input id="msg" maxlength="4000" aria-label="Consulta" spellcheck="false" placeholder="Escribe tu consulta…" autocomplete="off"><button>Enviar</button></form></div>
+<script type="module" src="/privado.js"></script></html>

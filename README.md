@@ -1,3 +1,13 @@
+# OpenUltron en español de Colombia
+
+**[Instalación y privacidad · Leer antes de iniciar](LEEME-ES.md)**
+
+Esta rama modifica el inicio de Windows. **Start Ultron.cmd** abre el panel privado con la esfera original, Ollama, dictado local y micrófono apagado al iniciar. El modo privado no ofrece automatización del equipo ni respaldo en la nube.
+
+La documentación original que sigue describe el modo completo opcional, que puede conectarse a servicios externos. Para abrirlo, usa el comando alternativo de la guía en español.
+
+---
+
 <div align="center">
 
 <img src="assets/ultron-banner.png" alt="Open Ultron: the glowing red neural orb next to the word ULTRON" width="820">

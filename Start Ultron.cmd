@@ -1,5 +1,7 @@
 @echo off
-rem Opens Ultron in its own window. Starts the background app first if it is not running
-rem (tray icon near the clock + floating orb; right-click either for options).
+rem Adaptacion es-CO. Inicia solo el panel privado.
 cd /d "%~dp0"
-start "" ".venv\Scripts\pythonw.exe" -m ultron.ultron_desktop --open
+set HF_HUB_OFFLINE=1
+set HF_HUB_DISABLE_TELEMETRY=1
+".venv\Scripts\python.exe" ultron_privado.py
+if errorlevel 1 pause

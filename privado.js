@@ -1,0 +1,114 @@
+import {NeuralOrb} from './neuralOrb';
+import {OrbParams} from './orbStates';
+import {drawSphere,makeMesh,fire} from './neuralSphere';
+const el=id=>document.getElementById(id), msg=el('msg'), chat=el('chat');
+let phase='idle', history=[], recorder, tracks, timer, epoch=0, request, speak=false;
+let since=0, last=0, volume=0, analyser, audio;
+const canvas=document.querySelector('canvas'), orb=NeuralOrb.create(canvas), params=new OrbParams();
+const g=orb?null:canvas.getContext('2d'), mesh=orb?null:makeMesh();
+const states={idle:'idle',listening:'listen',thinking:'normal',speaking:'speak'};
+function state(next,label){
+  phase=next; since=performance.now(); el('panel').className='jv jv-'+next;
+  el('status').textContent=label;
+  el('mic').textContent=next==='idle'?'Hablar':next==='listening'?'Terminar':'Detener';
+  el('device').textContent=next==='listening'?'Activo':'Apagado';
+  if(mesh) fire(mesh,8,6);
+}
+const bins=new Uint8Array(128);
+function draw(t){
+  const w=Math.round(canvas.clientWidth*Math.min(devicePixelRatio,2));
+  if(!w)return requestAnimationFrame(draw);
+  if(canvas.width!==w)canvas.width=canvas.height=w;
+  const dt=Math.min(.1,(t-last)/1000);last=t;
+  if(analyser)analyser.getByteFrequencyData(bins);
+  const level=analyser?Math.max(...bins)/255:phase==='speaking'?.35+.2*Math.sin(t/100):0;
+  volume+=(level-volume)*.25;
+  if(orb)orb.render({t:t/1000,dt,params:params.step(states[phase],dt),stateAge:(t-since)/1000,
+    amp:phase==='speaking'?volume:0,listen:phase==='listening'?volume:0,sinceWake:99,sinceDone:99,accent:'#ff433d'});
+  else {g.clearRect(0,0,w,w);drawSphere(g,mesh,w/2,w*.26,t,volume,'#ff433d');}
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+function clock(){el('clock').textContent=new Date().toLocaleTimeString('es-CO');}
+clock();setInterval(clock,1000);
+function line(role,text){
+  const p=document.createElement('p'), b=document.createElement('b');
+  b.textContent=role==='user'?'Tú':role==='assistant'?'Ultrón':'Sistema';
+  p.className='jv-line jv-'+(role==='assistant'?'ultron':role);
+  p.append(b,document.createTextNode(text));chat.append(p);chat.scrollTop=chat.scrollHeight;
+}
+async function local(path,body){
+  request=new AbortController();
+  const res=await fetch(path,{method:'POST',body,signal:request.signal,redirect:'error',
+    credentials:'omit',cache:'no-store',headers:{'X-Ultron':'local'}});
+  if(!res.ok)throw Error();
+  return (await res.json()).text.trim();
+}
+function release(){
+  clearTimeout(timer);tracks?.getTracks().forEach(t=>t.stop());tracks=null;
+  analyser=null;audio?.close();audio=null;
+}
+function cancel(){
+  ++epoch;request?.abort();if(recorder?.state==='recording')recorder.stop();release();
+  window.speechSynthesis?.cancel();state('idle','En espera');
+}
+const voice=()=>window.speechSynthesis?.getVoices().filter(v=>v.localService && /^es[-_]/i.test(v.lang))
+  .sort((a,b)=>Number(b.lang==='es-CO')-Number(a.lang==='es-CO'))[0];
+el('voice').onclick=()=>{
+  speak=!speak;
+  if(speak&&!voice()){speak=false;line('system','Instala una voz local en español en Windows.');}
+  if(!speak&&phase==='speaking')cancel();
+  el('voice').textContent=speak?'Voz local activa':'Voz apagada';
+};
+window.speechSynthesis?.getVoices();
+document.querySelector('form').onsubmit=async e=>{
+  e.preventDefault();const text=msg.value.trim();if(!text||phase!=='idle')return;
+  const id=++epoch;msg.value='';line('user',text);state('thinking','Procesando en el equipo');
+  const turns=[...history.slice(-10),{role:'user',content:text}];
+  try{
+    const result=await local('/chat',JSON.stringify(turns));
+    if(id!==epoch)return;
+    if(!result)throw Error();
+    history=[...turns,{role:'assistant',content:result}];line('assistant',result);
+    const v=speak&&voice();
+    if(v){
+      const u=new SpeechSynthesisUtterance(result);u.voice=v;u.lang=v.lang;
+      u.onend=u.onerror=()=>{if(id===epoch)state('idle','En espera');};
+      state('speaking','Hablando');speechSynthesis.speak(u);return;
+    }
+  }catch{
+    if(id!==epoch)return;
+    line('system','No se obtuvo respuesta local. Verifica que Ollama esté iniciado con qwen3.5:9b. No se usó la nube.');
+  }
+  state('idle','En espera');
+};
+async function toggle(){
+  if(phase==='listening'){recorder.stop();release();state('thinking','Transcribiendo');return;}
+  if(phase!=='idle'){cancel();return;}
+  const id=++epoch;state('thinking','Solicitando micrófono');
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+    if(id!==epoch){stream.getTracks().forEach(t=>t.stop());return;}
+    tracks=stream;audio=new AudioContext();analyser=audio.createAnalyser();analyser.fftSize=256;
+    audio.createMediaStreamSource(stream).connect(analyser);
+    const chunks=[];recorder=new MediaRecorder(stream);
+    recorder.ondataavailable=e=>chunks.push(e.data);
+    recorder.onstop=async()=>{
+      if(id!==epoch)return;
+      release();state('thinking','Transcribiendo');
+      try{
+        const text=await local('/voz',new Blob(chunks));
+        if(id!==epoch)return;
+        msg.value=(msg.value+' '+text).trim().slice(0,4000);msg.focus();
+        state('idle',text?'Revisa y envía':'No detecté voz');
+      }catch{if(id===epoch)state('idle','Revisa Whisper local');}
+    };
+    recorder.start();state('listening','Escuchando · máximo 30 s');
+    timer=setTimeout(()=>{if(phase==='listening')toggle();},30000);
+  }catch{if(id===epoch){release();state('idle','Micrófono no disponible');}}
+}
+el('core').onclick=el('mic').onclick=toggle;
+el('clear').onclick=()=>{cancel();history=[];msg.value='';chat.replaceChildren();};
+window.addEventListener('keydown',e=>{if(e.key==='Escape')cancel();});
+window.addEventListener('pagehide',()=>el('clear').click());
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&tracks)cancel();});

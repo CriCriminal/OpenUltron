@@ -1,30 +1,30 @@
-# OpenUltron en español de Colombia
+# OpenUltron · Español de Colombia
 
-Primera adaptación de [OpenUltron](https://github.com/codeWithNitish01/OpenUltron/tree/f59dc67387591a31fbcd08498d7bd13e64cebc96). Se conservan LICENSE, NOTICE y README.md del proyecto original. La rama de desarrollo es adaptacion/es-CO.
+Adaptación de [OpenUltron](https://github.com/codeWithNitish01/OpenUltron/tree/f59dc67387591a31fbcd08498d7bd13e64cebc96) con dos formas de inicio. La rama adaptacion/es-CO conserva LICENSE, NOTICE, el motor gráfico WebGL2, la esfera clásica, los anillos y los estilos del proyecto. Para la conversación privada reutiliza esos componentes en un panel reducido.
 
-## Prueba en Windows 10 u 11
+## Inicio privado en Windows 10 u 11
 
-Extrae el ZIP. Con uv y Node.js 22 o superior, abre PowerShell en la carpeta que contiene este archivo y ejecuta sin privilegios de administrador.
-
-```powershell
-uv sync --extra desktop --extra voice --extra ultron-desktop --extra browser
-npm ci --prefix frontend
-```
-
-Configura el proveedor de IA con la guía README.md. Si prefieres probar Ollama, inicia Ollama y descarga el modelo con `ollama pull qwen3.5:9b`. Para usarlo como respaldo local, ejecuta en la misma ventana lo siguiente.
+Descarga el ZIP de esta rama y extráelo. Necesitas Python 3.12 con uv, Node.js 22 o superior y Ollama. Abre PowerShell en la carpeta que contiene este archivo. No necesitas permisos de administrador. La instalación inicial descarga paquetes y modelos de internet.
 
 ```powershell
-$env:OMNIROUTE_LOCAL_FALLBACK = "qwen3.5:9b"
-$env:ULTRON_DISABLE_DESKTOP_CONTROL = "1"
-& ".\Start Ultron.cmd"
+uv venv --python 3.12
+uv pip install --python .venv/Scripts/python.exe httpx "faster-whisper>=1.2,<2" "av>=11,<19"
+npm ci --prefix frontend --ignore-scripts
+ollama pull qwen3.5:9b
+.\.venv\Scripts\python.exe -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"
 ```
 
-La primera ejecución descarga modelos. El respaldo local no desactiva servicios externos. La voz Gonzalo de Microsoft es en línea. Para voz local, instala una voz española compatible con SAPI y selecciona «Voz local de Windows» en el menú de la bandeja. El panel web tiene su propia configuración. El reconocimiento del navegador puede enviar audio a terceros. Selecciona Whisper local para evitarlo. Si ya tenías preferencias guardadas, selecciona Español (Colombia) en Ajustes.
+Con Ollama iniciado, abre **Start Ultron.cmd**. Mantén la consola abierta. Para apagar el servidor, pulsa Ctrl+C en ella. Puedes probar el chat sin descargar Whisper si omites el último comando. Para comprobar el uso real de tu Arc B580, ejecuta `ollama ps` después de una respuesta.
 
-## Qué probar
+- Pulsa la esfera para dictar. Vuelve a pulsarla para terminar. Revisa el texto antes de enviarlo. El límite es de 30 segundos. Esc cancela el dictado o deja de mostrar la respuesta en curso.
+- El micrófono y la lectura en voz alta se inician apagados. Para activar la voz, instala una voz de español de Windows que tu navegador identifique como local.
+- El panel usa un puerto temporal en 127.0.0.1 y solo consulta a Ollama en 127.0.0.1:11434 con qwen3.5:9b. No cambia a un proveedor externo si falla. El historial del panel permanece en memoria. Borrar chat limpia la vista y el contexto, sin borrar registros independientes del sistema operativo, navegador u Ollama.
+- Sin sincronización, cámara, Pilot, correo, integraciones, acciones de escritorio ni palabra de activación permanente. Para mayor aislamiento, después de instalar prueba desconectado de internet y sin extensiones del navegador.
 
-Di «Oye Ultrón, ¿qué hora es?» o «Ultrón, ¿qué día es hoy?». Para interrumpir una respuesta prueba «detente». Con control del equipo habilitado, prueba «abre la calculadora» o «sube el volumen». Para acciones pendientes, «confirmo» o «cancelar». Verifica siempre la acción antes de confirmarla.
+## Panel completo opcional con acceso a servicios externos
 
-La aplicación de escritorio usa Whisper tiny y small multilingües. Para reducir consumo, usa ULTRON_DESKTOP_STT=base. Evita modelos con sufijo .en. Las opciones ULTRON_STT_LANGUAGE, ULTRON_REPLY_LANGUAGE y ULTRON_VOICE permiten cambiar el idioma y la voz de escritorio.
+La guía original de abajo corresponde a la edición conectada. Para abrirla, instala sus dependencias con uv y npm según README.md y ejecuta `.\.venv\Scripts\python.exe -m ultron.ultron_desktop --open` en lugar del acceso privado. El panel completo y el proceso de bandeja pueden usar proveedores externos, registrar actividad y manejar archivos. No los abras en paralelo si buscas privacidad. No configures su inicio automático.
 
-Algunos menús, el tutorial, las respuestas de herramientas y comandos de Pilot siguen en inglés. Se quitaron dos registros de transcripción de escritorio. El historial y otros registros del proyecto siguen activos. Prueba sin cuentas sensibles. La validación aislada se ejecuta con `python tests/test_es_co_local.py`. Queda por validar micrófono, síntesis y aplicaciones reales en Windows.
+Esta edición incluye traducción parcial del panel, palabras de activación, voz, confirmaciones y órdenes rápidas como «abre la calculadora», «sube el volumen» y «qué hora es». Algunos menús, el tutorial y las respuestas de herramientas siguen en inglés. Puedes seleccionar Español (Colombia) en Ajustes si tenías preferencias guardadas. El servicio de voz en línea es opcional.
+
+Pruebas de idioma con `python tests/test_es_co_local.py`. Falta validar audio físico, voces de Windows y rendimiento de la GPU en el equipo de destino.
