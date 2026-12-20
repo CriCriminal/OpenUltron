@@ -56,8 +56,8 @@ RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 log = logging.getLogger("ultron.desktop")
 
 _DEFAULTS = {
-    "listening": True,
-    "private_voice": False,
+    "listening": False,
+    "private_voice": True,
     "mic": "",
     "voice": "",  # "" = Ultron voice
     "wake_threshold": 0.5,
