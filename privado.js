@@ -8,7 +8,7 @@ const canvas=document.querySelector('canvas'), orb=NeuralOrb.create(canvas), par
 const g=orb?null:canvas.getContext('2d'), mesh=orb?null:makeMesh();
 const states={idle:'idle',listening:'listen',thinking:'normal',speaking:'speak'};
 function state(next,label){
-  el('reload').disabled=next!=='idle';
+  el('memBtn').disabled=el('reload').disabled=next!=='idle';
   el('model').disabled=next!=='idle'||!catalog.length;
   el('load').disabled=el('ctx').disabled=next!=='idle'||!el('model').value;
   phase=next; since=performance.now(); el('panel').className='jv jv-'+next;
@@ -141,9 +141,10 @@ document.querySelector('form').onsubmit=async e=>{
   e.preventDefault();const text=msg.value.trim();if(!text||phase!=='idle')return;
   if(!el('model').value){line('system','Elige un modelo local antes de enviar.');return;}
   const id=++epoch;msg.value='';line('user',text);state('thinking','Procesando en el equipo');
+  const reference=attached;detach();
   const turns=[...history,{role:'user',content:text}];
   try{
-    const reply=await local('/chat',JSON.stringify({messages:turns,model:el('model').value,ctx:Number(el('ctx').value)}));
+    const reply=await local('/chat',JSON.stringify({messages:turns,reference,model:el('model').value,ctx:Number(el('ctx').value)}));
     const result=reply.text.trim();
     if(id!==epoch)return;
     if(!result)throw Error();
@@ -195,9 +196,138 @@ async function toggle(){
   }catch{if(id===epoch){release();state('idle','Micrófono no disponible');}}
 }
 el('core').onclick=el('mic').onclick=toggle;
-el('clear').onclick=()=>{cancel();history=[];el('memory').textContent='Sin resumir';msg.value='';chat.replaceChildren();};
-window.addEventListener('keydown',e=>{if(e.key==='Escape')cancel();});
+el('clear').onclick=()=>{cancel();lockMemory();history=[];el('memory').textContent='Sin resumir';msg.value='';chat.replaceChildren();};
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!el('vault').open)cancel();});
 window.addEventListener('pagehide',()=>el('clear').click());
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&tracks)cancel();});
 
 refreshModels();
+
+// Solo se conserva el contexto que la persona elige guardar.
+const box=el('vault'), utf=new TextEncoder();
+let key=null,salt,version='',copies=[],attached='',busy=false,generation=0;
+function detach(){attached='';el('detach').hidden=true;}
+el('detach').onclick=detach;
+function notify(text){el('notice').textContent=text;}
+function lockMemory(){
+  generation++;key=salt=null;copies=[];version='';detach();
+  el('pass').value=el('repeat').value=el('query').value='';
+  el('matches').replaceChildren();el('saved').replaceChildren();
+  el('locked').hidden=false;el('unlocked').hidden=true;
+  notify('Memoria bloqueada · guardado manual');
+}
+el('lock').onclick=lockMemory;
+box.onclose=()=>{el('pass').value=el('repeat').value='';};
+box.oncancel=e=>{if(busy)e.preventDefault();};
+el('dismiss').onclick=()=>box.close();
+el('memBtn').onclick=()=>{
+  if(phase!=='idle')return;
+  el('query').value=msg.value.slice(0,200);
+  if(key)renderCopies();else notify('Guardado manual · sin sincronización');
+  box.showModal();
+};
+function runMemory(job){
+  return async()=>{
+    if(busy)return;
+    busy=true;el('dismiss').disabled=true;
+    try{await job(generation);}
+    catch{notify('No se pudo abrir o guardar. Revisa la frase y la conexión local.');}
+    finally{busy=false;el('dismiss').disabled=false;}
+  };
+}
+function base64(bytes){
+  let s='';
+  for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(s);
+}
+el('unlock').onclick=runMemory(async stamp=>{
+  const pass=el('pass').value,repeat=el('repeat').value;
+  el('pass').value=el('repeat').value='';
+  if(pass.length<12)return notify('Usa al menos 12 caracteres.');
+  const data=await local('/memoria','{}');
+  if(!data.blob&&pass!==repeat)return notify('Para crear la memoria, repite la misma frase.');
+  const raw=Uint8Array.from(atob(data.blob),c=>c.charCodeAt(0));
+  const seed=data.blob?raw.slice(0,16):crypto.getRandomValues(new Uint8Array(16));
+  const material=await crypto.subtle.importKey('raw',utf.encode(pass),'PBKDF2',false,['deriveKey']);
+  const secret=await crypto.subtle.deriveKey({name:'PBKDF2',salt:seed,iterations:600000,hash:'SHA-256'},
+    material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  const items=data.blob?JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt(
+    {name:'AES-GCM',iv:raw.slice(16,28)},secret,raw.slice(28)))):[];
+  if(stamp!==generation)return;
+  key=secret;salt=seed;version=data.version;copies=items;
+  el('locked').hidden=true;el('unlocked').hidden=false;
+  renderCopies();
+});
+async function writeCopies(items,stamp){
+  const bytes=utf.encode(JSON.stringify(items));
+  if(bytes.length>1300000)return notify('Memoria llena. Elimina una copia antes de guardar.');
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes);
+  const raw=new Uint8Array(28+encrypted.byteLength);
+  raw.set(salt);raw.set(iv,16);raw.set(new Uint8Array(encrypted),28);
+  if(stamp!==generation)return;
+  const result=await local('/memoria',JSON.stringify({version,blob:base64(raw)}));
+  if(stamp!==generation)return;
+  if(result.conflict){lockMemory();return notify('Otra pestaña cambió la memoria. Vuelve a abrirla.');}
+  version=result.version;copies=items;detach();renderCopies();
+}
+el('saveChat').onclick=runMemory(async stamp=>{
+  if(!key||!history.length)return;
+  if(!confirm('¿Guardar una copia cifrada del contexto actual en este equipo?'))return;
+  await writeCopies([{date:Date.now(),turns:history.slice()},...copies],stamp);
+});
+el('forget').onclick=runMemory(async stamp=>{
+  const i=Number(el('saved').value);
+  if(!copies[i]||!confirm('¿Eliminar la copia seleccionada? El chat abierto se conserva.'))return;
+  await writeCopies(copies.filter((_,n)=>n!==i),stamp);
+});
+el('resume').onclick=()=>{
+  const item=copies[Number(el('saved').value)];
+  if(busy||!item||((history.length||msg.value)&&!confirm('¿Reemplazar el chat y borrador actuales?')))return;
+  detach();history=item.turns.slice();chat.replaceChildren();msg.value='';
+  for(const turn of history)line(turn.role,turn.content);
+  el('memory').textContent='Copia local';box.close();
+};
+function title(item,i){return '#'+(i+1)+' · '+new Date(item.date).toLocaleString('es-CO');}
+function renderCopies(){
+  const select=el('saved');select.replaceChildren();
+  copies.forEach((item,i)=>select.append(new Option(title(item,i)+' · '+item.turns[0].content.slice(0,45),String(i))));
+  el('forget').disabled=el('resume').disabled=!copies.length;
+  el('saveChat').disabled=!history.length;
+  notify('Memoria abierta · '+copies.length+' copias · Bloquear descarta el adjunto');
+  search();
+}
+function words(text){
+  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').match(/[a-z0-9]{2,}/g)||[];
+}
+// Recuperación léxica con frecuencia inversa por fragmento. Sin otro modelo.
+function rank(items,query){
+  const terms=[...new Set(words(query))].filter(w=>!['el','la','de','en','los','las','que','un','una','para','del','por'].includes(w));
+  if(!terms.length)return [];
+  const chunks=[],df=new Map();
+  items.forEach((item,i)=>item.turns.forEach(turn=>{
+    for(const text of turn.content.match(/[\s\S]{1,600}/gu)||[]){
+      const tokens=new Set(words(text)), hits=terms.filter(t=>tokens.has(t));
+      hits.forEach(t=>df.set(t,(df.get(t)||0)+1));
+      chunks.push({i,text,hits,role:turn.role});
+    }
+  }));
+  for(const c of chunks)c.score=c.hits.reduce((s,t)=>s+Math.log(1+chunks.length/df.get(t)),0);
+  return chunks.filter(c=>c.score).sort((a,b)=>b.score-a.score).slice(0,3);
+}
+function search(){
+  const out=el('matches');out.replaceChildren();
+  const results=rank(copies,el('query').value);
+  if(!results.length&&el('query').value.trim())out.textContent='Sin coincidencias.';
+  for(const c of results){
+    const p=document.createElement('p'),button=document.createElement('button');
+    p.textContent=title(copies[c.i],c.i)+' · '+(c.role==='user'?'Tú':'Ultrón')+'\n'+c.text;
+    button.textContent='Adjuntar a la próxima consulta';
+    button.onclick=()=>{
+      if(busy)return;
+      attached=c.text;el('detach').hidden=false;box.close();msg.focus();
+    };
+    out.append(p,button);
+  }
+}
+el('query').oninput=search;

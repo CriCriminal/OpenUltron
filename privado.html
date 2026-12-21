@@ -19,6 +19,20 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
 #controls :disabled{opacity:.55;cursor:default}#modelInfo{max-width:100%;overflow-wrap:anywhere;margin-bottom:10px}
 @media(max-width:1020px){.jv-clock,.jv-sub{display:none}}
 @media(max-width:800px){.jv-top-right{flex-wrap:wrap}#model{max-width:42vw}.jv-stage{min-height:0}}
+#vault{box-sizing:border-box;background:#13090c;color:#ffebe8;border:1px solid #9c3934;border-radius:18px;padding:24px;width:min(510px,94vw);max-height:84vh;font:15px/1.45 system-ui;box-shadow:0 0 50px #a01b1926}
+#vault::backdrop{background:#050103cc;backdrop-filter:blur(6px)}
+#vault strong,#notice{color:#ff9287}
+#vault .tools{display:flex;justify-content:space-between;gap:8px;align-items:center}
+#vault button,#memBtn,#detach{background:#290c0d;border:1px solid #752c2b;border-radius:9px;padding:8px 12px;font:14px system-ui}
+#vault input,#saved{box-sizing:border-box;width:100%;padding:10px;color:#fff;background:#090304;border:1px solid #733131;border-radius:8px;margin:6px 0 12px}
+#vault button:hover,#memBtn:hover{border-color:#ff6457}
+#vault hr{border:0;border-top:1px solid #682c29;margin:20px 0}
+#matches p{white-space:pre-wrap;overflow-wrap:anywhere;color:#ebc1bc}
+#matches button{text-align:left;width:100%}
+#vault :disabled{opacity:.55}
+
+#detach[hidden]{display:none}
+@media(max-width:640px){.jv-bar{flex-wrap:wrap}.jv-bar input{min-width:100px}}
 </style>
 <div class="jv jv-idle" id="panel"><div class="jv-grid"></div>
 <header class="jv-top"><div><div class="jv-brand">ULTRON</div><div class="jv-sub">Open Ultron · Nitish · ES-CO</div></div>
@@ -44,6 +58,26 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
 <div class="jv-mode-pills"><button class="jv-vis-pill" id="mic">Hablar</button><button class="jv-vis-pill" id="voice">Voz apagada</button></div></div>
 <div class="jv-right"><aside class="jv-panel"><h2>Sistema</h2><p id="modelInfo" class="jv-hint" aria-live="polite"></p><dl>
 <div><dt>Contexto</dt><dd id="memory">Sin resumir</dd></div><div><dt>Motor</dt><dd>Ollama</dd></div><div><dt>Dictado</dt><dd>Whisper · ES</dd></div><div><dt>Micrófono</dt><dd id="device">Apagado</dd></div></dl></aside>
-<aside class="jv-panel"><h2>Privacidad</h2><dl><div><dt>Historial</dt><dd>En memoria</dd></div><div><dt>Cámara</dt><dd>Bloqueada</dd></div><div><dt>Piloto</dt><dd>Desactivado</dd></div></dl><p class="jv-hint">Sin respaldo en la nube. Esc detiene la respuesta o descarta el dictado.</p></aside></div>
-</main><form class="jv-bar" autocomplete="off"><input id="msg" maxlength="8000" aria-label="Consulta" spellcheck="false" placeholder="Escribe tu consulta…" autocomplete="off"><button>Enviar</button></form></div>
+<aside class="jv-panel"><h2>Privacidad</h2><dl><div><dt>Guardado</dt><dd>Manual</dd></div><div><dt>Cámara</dt><dd>Bloqueada</dd></div><div><dt>Piloto</dt><dd>Desactivado</dd></div></dl><p class="jv-hint">Copias locales cifradas. Esc detiene la respuesta o descarta el dictado.</p></aside></div>
+</main><form class="jv-bar" autocomplete="off"><button type="button" id="memBtn">Memoria</button><button type="button" id="detach" hidden>Quitar recuerdo</button><input id="msg" maxlength="8000" aria-label="Consulta" spellcheck="false" placeholder="Escribe tu consulta…" autocomplete="off"><button>Enviar</button></form></div>
+<dialog id="vault" aria-labelledby="vaultTitle">
+<div class="tools"><strong id="vaultTitle">Memoria local</strong><button id="dismiss">Cerrar</button></div>
+<p id="notice" role="status"></p>
+<div id="locked">
+<p>Usa una frase única de 12 caracteres o más. Si la pierdes, no podrás recuperar los chats. La clave se queda en esta pestaña.</p>
+<input type="password" id="pass" placeholder="Frase de acceso" aria-label="Frase de acceso" autocomplete="off" maxlength="256">
+<input type="password" id="repeat" placeholder="Repite la frase al crear la memoria" aria-label="Confirmación" autocomplete="off" maxlength="256">
+<button id="unlock">Abrir o crear</button>
+</div>
+<div id="unlocked" hidden>
+<div class="tools"><button id="saveChat">Guardar chat actual</button><button id="lock">Bloquear</button></div>
+<p>Se guarda una copia del contexto actual, incluidos los resúmenes. Revisa que no contenga secretos.</p>
+<select id="saved" aria-label="Chats guardados"></select>
+<div class="tools"><button id="resume">Retomar</button><button id="forget">Eliminar copia</button></div>
+<hr>
+<label for="query">Buscar en las copias</label>
+<input id="query" type="search" placeholder="Busca palabras de tu pregunta…" autocomplete="off" maxlength="200">
+<div id="matches"></div>
+</div>
+</dialog>
 <script type="module" src="/privado.js"></script></html>

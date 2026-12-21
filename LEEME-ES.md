@@ -22,6 +22,16 @@ Si usas uv, también puedes crear el entorno con `uv venv --python 3.12` e insta
 4. Pulsa Esc o Detener para cancelar la consulta. El servidor interrumpe el flujo HTTP específico hacia Ollama. Ollama decide cuándo liberar la carga. No se detienen otros modelos ni se cierra el servicio.
 5. «Borrar chat» elimina la conversación y el resumen de esta pestaña. No elimina registros de aplicaciones independientes. Cambiar de modelo conserva la conversación actual.
 
+## Memoria local opcional
+
+1. En la barra inferior abre **Memoria**. Crea una frase única de al menos 12 caracteres y repítela. La memoria se crea en disco al guardar la primera copia. Para volver a abrirla basta el primer campo. No hay recuperación de clave.
+2. **Guardar chat actual** crea una copia independiente de los turnos completados que forman el contexto, con los resúmenes que ya existan. Revisa los datos sensibles antes de guardar. Los cambios posteriores requieren guardar otra copia.
+3. **Retomar** recupera esa copia con el modelo seleccionado. Al retomar una sesión amplia usa un contexto igual o mayor.
+4. Para consultar recuerdos sin restaurar el chat, escribe la pregunta y abre **Memoria**. Puedes ajustar la búsqueda por palabras. Se muestran hasta tres fragmentos por relevancia léxica, sin embeddings. Revisa uno y adjúntalo. Solo viaja a Ollama con el siguiente envío. Una respuesta puede repetir esos datos y quedar en el chat.
+5. **Cerrar** oculta la ventana y deja la memoria abierta. **Bloquear** descarta la clave y el adjunto del panel, pero conserva el chat visible. **Borrar chat** limpia la pestaña y bloquea la memoria. Para quitar una copia persistente, selecciónala y usa **Eliminar copia**.
+
+El navegador cifra el conjunto con AES-GCM de 256 bits y deriva la clave mediante PBKDF2-SHA256 con 600.000 iteraciones. El servidor local conserva el conjunto cifrado en `%LOCALAPPDATA%\UltronPrivado\memoria.sqlite3`. Límite de 1,3 MB de JSON sin cifrar por conjunto. Si otra pestaña guarda cambios, vuelve a desbloquear antes de guardar. No se sincroniza desde Ultrón. El cifrado no protege la sesión desbloqueada frente a programas locales, extensiones o un panel modificado. El borrado lógico no elimina copias del sistema ni garantiza borrado físico.
+
 ## Dictado opcional con la esfera
 
 Para usarlo, instala una vez Whisper y sus pesos desde una consola con conexión:
@@ -35,7 +45,7 @@ Durante el uso del panel, Whisper requiere pesos locales. Pulsa la esfera para i
 
 ## Contexto y privacidad
 
-- El panel conserva el texto en memoria. Cuando el historial supera el 75 % del presupuesto conservador o 1.023 mensajes, el mismo modelo resume intercambios antiguos y conserva los más recientes completos. El presupuesto cuenta bytes UTF-8 más un margen por mensaje, no tokens exactos. Puede compactar antes del límite real. Los resúmenes pueden omitir detalles. Si falla la operación, el historial de contexto anterior permanece intacto.
+- Por defecto el panel conserva el texto en RAM. Cuando el historial supera el 75 % del presupuesto conservador o 1.023 mensajes, el mismo modelo resume intercambios antiguos y conserva los más recientes completos. El presupuesto cuenta bytes UTF-8 más un margen por mensaje, no tokens exactos. Puede compactar antes del límite real. Los resúmenes pueden omitir detalles. Si falla la operación, el historial de contexto anterior permanece intacto.
 - El panel escucha en un puerto temporal de 127.0.0.1, valida origen y sesión y solo consulta al servicio local de Ollama en el puerto 11434. No admite una URL elegida por el cliente. Si falta el modelo, no hay sustitución automática. Usa una instalación de Ollama de confianza con pesos locales y sin redirecciones. El navegador, sus extensiones, Hex y Ollama son procesos independientes. Si requieres aislamiento total, verifica el funcionamiento sin conexión.
 - El panel no ofrece control del equipo, cámara, captura de pantalla, ejecución de herramientas ni acceso a archivos del usuario. Aunque el modelo elegido admita visión, esta versión solo le envía texto. No se ha instalado Windows-MCP.
 - Guarda audios, capturas, bases de datos y credenciales fuera del repositorio. Las exclusiones de Git son una precaución adicional. No protegen archivos ya registrados.

@@ -104,6 +104,32 @@ class PrivateTests(unittest.TestCase):
         r = c.getresponse()
         return r.status, json.loads(r.read())
 
+    def test_memory(self):
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "private" / "memory.db"
+            with patch.object(u, "memory_path", return_value=path):
+                api = "/memoria"
+                self.assertEqual(self.post({}, api, headers={"X-Ultron": "x"})[0], 403)
+                self.assertEqual(self.post({}, api)[1]["blob"], "")
+                self.assertFalse(path.exists())
+                self.assertEqual(self.post({"blob": "chat privado"}, api)[0], 400)
+                data = {"version": "", "blob": "A" * 128}
+                version = self.post(data, api)[1]["version"]
+                self.assertTrue(self.post(data, api)[1]["conflict"])
+                data.update(version=version)
+                self.assertEqual(self.post({}, api)[1], data)
+                self.assertFalse(self.fake.events)
+
+    def test_reference(self):
+        self.assertEqual(self.post(body() | {"reference": "café"})[0], 200)
+        messages = self.fake.events[-1]["messages"]
+        self.assertNotIn("café", messages[0]["content"])
+        self.assertIn("café", messages[-1]["content"])
+        self.assertEqual(messages[-1]["role"], "user")
+        self.assertEqual(self.post(body() | {"reference": "x" * 3001})[0], 400)
+
     def test_assets(self):
         self.assertEqual(len(self.panel.files), 6)
         self.assertIn("jv-rings", self.panel.files["/"][1])
