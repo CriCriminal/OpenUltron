@@ -107,10 +107,14 @@ _YES = re.compile(
     r"haan?|ha|ji|bhej( do|o)?|haan bhej( do)?)\b[\s.!,]*((please|sir|ultron)[\s.!,]*){0,2}$",
     re.I,
 )
-_NO = re.compile(r"^\s*(no|nope|nah|cancela|cancelar|detente|cancel|stop|don'?t|mat|nahi|rehne do)\b", re.I)
+_NO = re.compile(
+    r"^\s*(no|nope|nah|cancela|cancelar|detente|cancel|stop|don'?t|mat|nahi|rehne do)\b",
+    re.I,
+)
 _YES_AND = re.compile(
     r"^\s*(?:(?:sí|confirmo|sí,? confirmo)(?:,? por favor)?[.!]?\s*$)|"
-    r"^\s*(yes|yeah|yep|ok(ay)?|sure|go ahead|haan?)\b[\s,.!]*(.*)$", re.I
+    r"^\s*(yes|yeah|yep|ok(ay)?|sure|go ahead|haan?)\b[\s,.!]*(.*)$",
+    re.I,
 )
 _YES_FILLER = set("the it that this please now app ultron sir and".split())
 _UNSURE = set("no not don dont cancel stop wait but instead keep".split())

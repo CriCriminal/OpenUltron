@@ -68,11 +68,14 @@ _HALLUCINATION = re.compile(
     r"^\W*(thank you|thanks for watching|you|bye|\.+|okay)\W*$", re.I
 )
 _STOP = re.compile(
-    r"^\W*(para|detente|silencio|espera|basta|cállate|stop|wait|enough|quiet|shut up|cancel|ruko|bas|chup)\b\W*$", re.I
+    r"^\W*(para|detente|silencio|espera|basta|cállate|stop|wait|enough|quiet|shut up|cancel|ruko|bas|chup)\b\W*$",
+    re.I,
 )
 # ponytail: speech-to-text spellings of "Ultron"; add more here if it misses you.
 _ULTRON = r"(ultron|ultrons|iron ?tron|iron throne|ultran|ultrin|altron|alltron|all tron|ul tron|ultra on|ultraon|old ron|ultrón)"
-_WAKE_PREFIX = re.compile(r"^\W*(hola|oye|hey|hi|he|okay|ok)?\W*" + _ULTRON + r"\b\W*", re.I)
+_WAKE_PREFIX = re.compile(
+    r"^\W*(hola|oye|hey|hi|he|okay|ok)?\W*" + _ULTRON + r"\b\W*", re.I
+)
 _WAKE_ANY = re.compile(
     r"\b" + _ULTRON + r"\b", re.I
 )  # detection: "Ultron" anywhere in the burst
@@ -402,7 +405,14 @@ class Mouth:
         if _stt_language() == "es":
             voices = list(self._sapi.GetVoices())
             for code in ("240a", "c0a", "80a", "40a"):
-                match = next((v for v in voices if v.GetAttribute("Language").lower().lstrip("0") == code), None)
+                match = next(
+                    (
+                        v
+                        for v in voices
+                        if v.GetAttribute("Language").lower().lstrip("0") == code
+                    ),
+                    None,
+                )
                 if match is not None:
                     self._sapi.Voice = match
                     break
@@ -483,7 +493,9 @@ class Brain:
 
     @classmethod
     def system_prompt(cls) -> str:
-        reply_language = os.environ.get("ULTRON_REPLY_LANGUAGE", "Colombian Spanish").strip()
+        reply_language = os.environ.get(
+            "ULTRON_REPLY_LANGUAGE", "Colombian Spanish"
+        ).strip()
         if not reply_language:
             return cls.SYSTEM
         return f"{cls.SYSTEM} Always reply in {reply_language}, whatever language the request is in."
@@ -569,7 +581,10 @@ def list_mics() -> list[str]:
 
 # "Learn my voice" opens the voice setup in the window (recording there, never by ear:
 # by ear it learned Ultron's own prompts). The server answers it and "forget my voice".
-_LEARN = re.compile(r"\b(?:(?:aprende|registra|reconoce) mi voz|(?:learn|train on|record|set up|remember) my voice)\b", re.I)
+_LEARN = re.compile(
+    r"\b(?:(?:aprende|registra|reconoce) mi voz|(?:learn|train on|record|set up|remember) my voice)\b",
+    re.I,
+)
 
 
 class Ears:
@@ -1246,7 +1261,7 @@ class UltronApp:
                 checked=lambda _i: self.s.get("widget", True),
             ),
             Item(
-                'Escuchar «Ultrón»',
+                "Escuchar «Ultrón»",
                 self._toggle("listening"),
                 checked=lambda _i: self.s["listening"],
             ),

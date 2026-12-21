@@ -1,4 +1,5 @@
 """Pruebas sin audio físico, datos reales ni servicios externos."""
+
 import http.client
 import json
 import sys
@@ -16,7 +17,11 @@ MODEL = next(iter(u.MODELS))
 
 
 def body(text="¿Cómo estás?"):
-    return {"model": MODEL, "ctx": 65536, "messages": [{"role": "user", "content": text}]}
+    return {
+        "model": MODEL,
+        "ctx": 65536,
+        "messages": [{"role": "user", "content": text}],
+    }
 
 
 class FakeOllama(BaseHTTPRequestHandler):
@@ -50,7 +55,11 @@ class FakeOllama(BaseHTTPRequestHandler):
             except ConnectionResetError:
                 self.server.closed.set()
             return
-        text = "Resumen de prueba" if obj["options"]["num_predict"] == 768 else "¡Sí, señor!"
+        text = (
+            "Resumen de prueba"
+            if obj["options"]["num_predict"] == 768
+            else "¡Sí, señor!"
+        )
         self.reply({"done": True, "message": {"content": text}})
 
 
@@ -77,8 +86,11 @@ class PrivateTests(unittest.TestCase):
     def post(self, data, path="/chat", rid=None, headers=None, wait=True):
         c = http.client.HTTPConnection("127.0.0.1", self.panel.server_port, timeout=5)
         self.addCleanup(c.close)
-        meta = {"Origin": self.panel.origin, "X-Ultron": self.panel.token,
-                "X-Request-ID": rid or str(uuid.uuid4())}
+        meta = {
+            "Origin": self.panel.origin,
+            "X-Ultron": self.panel.token,
+            "X-Request-ID": rid or str(uuid.uuid4()),
+        }
         meta.update(headers or {})
         c.request("POST", path, json.dumps(data), meta)
         if not wait:
@@ -93,11 +105,18 @@ class PrivateTests(unittest.TestCase):
         self.assertIn("127.0.0.1:11434", Path(u.__file__).read_text(encoding="utf8"))
 
     def test_isolation(self):
-        for bad in ({"Origin": "https://example.org"}, {"Host": "example.org"}, {"X-Ultron": "local"}):
+        for bad in (
+            {"Origin": "https://example.org"},
+            {"Host": "example.org"},
+            {"X-Ultron": "local"},
+        ):
             self.assertEqual(self.post(body(), headers=bad)[0], 403)
         self.assertEqual(self.post(body(), "/control")[0], 403)
-        for change in (dict(model="remote:cloud"), dict(ctx=8192),
-                       dict(messages=[{"role": "system", "content": "bad"}])):
+        for change in (
+            dict(model="remote:cloud"),
+            dict(ctx=8192),
+            dict(messages=[{"role": "system", "content": "bad"}]),
+        ):
             self.assertEqual(self.post(body() | change)[0], 400)
         self.assertFalse(self.fake.events)
 
@@ -122,14 +141,18 @@ class PrivateTests(unittest.TestCase):
 
     def test_compact(self):
         data = body()
-        data["messages"] = [{"role": "assistant" if i % 2 else "user",
-                             "content": str(i) + "ñ" * 1850} for i in range(15)]
+        data["messages"] = [
+            {"role": "assistant" if i % 2 else "user", "content": str(i) + "ñ" * 1850}
+            for i in range(15)
+        ]
         code, result = self.post(data)
         self.assertEqual(code, 200)
         self.assertEqual(len(self.fake.events), 2)
         self.assertEqual(result["cut"] % 2, 0)
-        self.assertEqual(self.fake.events[1]["messages"][1:],
-                         result["prefix"] + data["messages"][result["cut"]:])
+        self.assertEqual(
+            self.fake.events[1]["messages"][1:],
+            result["prefix"] + data["messages"][result["cut"] :],
+        )
         self.assertEqual(self.fake.events[1]["messages"][-1], data["messages"][-1])
         self.assertEqual(result["prefix"][1]["role"], "assistant")
 

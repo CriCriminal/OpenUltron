@@ -1,4 +1,5 @@
 """Pruebas aisladas sin micrófono, servicios de red ni control del equipo."""
+
 import ast
 import re
 import unittest
@@ -10,9 +11,12 @@ ROOT = Path(__file__).resolve().parents[1] / "src" / "ultron"
 
 def rules(filename, names):
     tree = ast.parse((ROOT / filename).read_text(encoding="utf-8"))
-    nodes = [n for n in tree.body if (
-        isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in names
-    ) or (isinstance(n, ast.FunctionDef) and n.name in names)]
+    nodes = [
+        n
+        for n in tree.body
+        if (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in names)
+        or (isinstance(n, ast.FunctionDef) and n.name in names)
+    ]
     scope = {"re": re, "datetime": datetime, "_INSTANT": []}
     exec(compile(ast.Module(nodes, type_ignores=[]), filename, "exec"), scope)
     return scope
@@ -22,7 +26,10 @@ class SpanishTests(unittest.TestCase):
     def test_wake(self):
         d = rules("ultron_desktop.py", {"_ULTRON", "_WAKE_PREFIX", "_STOP"})
         for prefix in ("Oye Ultrón, ", "Hola Ultron ", "Ultrón, "):
-            self.assertEqual(d["_WAKE_PREFIX"].sub("", prefix + "abre la calculadora"), "abre la calculadora")
+            self.assertEqual(
+                d["_WAKE_PREFIX"].sub("", prefix + "abre la calculadora"),
+                "abre la calculadora",
+            )
         self.assertTrue(d["_STOP"].match("¡Detente!"))
         self.assertFalse(d["_STOP"].match("para el viernes"))
 

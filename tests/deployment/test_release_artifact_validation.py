@@ -14,7 +14,9 @@ MAX_ARTIFACT_BYTES = 20 * 1024 * 1024
 
 
 def workflow_steps():
-    workflow = yaml.safe_load((ROOT / ".github/archived-workflows/pypi-publish.yml").read_text())
+    workflow = yaml.safe_load(
+        (ROOT / ".github/archived-workflows/pypi-publish.yml").read_text()
+    )
     return workflow["jobs"]["publish"]["steps"]
 
 
