@@ -64,6 +64,8 @@ Se reutiliza el entorno existente `%USERPROFILE%\KokoroVoz\.venv\Scripts\python.
 
 ## Piloto de Windows y adjuntos
 
+Piloto empieza apagado. Cada pestaña recibe una clave temporal al activarlo. El servidor la exige para consultar aplicaciones y ejecutar órdenes. Al apagarlo se revoca la clave y al cerrar la pestaña se solicita su revocación. Reiniciar Ultrón invalida todas las claves. Un cliente con el token de sesión del panel también puede solicitar la activación.
+
 Activa **Piloto → Windows** en Privacidad. Mientras esté activo, el menú y las órdenes compatibles por voz o texto se ejecutan sin preguntar. Desactívalo cuando no lo uses. Una transcripción equivocada puede activar una acción. Ejemplos válidos son «Abre la calculadora», «Abre el bloc de notas», «Abre Paint», «Abre el explorador de archivos», «Abre el administrador de tareas», «Sube el volumen», «Baja el volumen», «Silencio» y «Reproducir o pausar».
 Piloto consulta el menú Inicio mediante Get-StartApps al activarlo. El catálogo se queda en memoria y no se envía al modelo. Puedes decir «Abre» seguido del nombre visible o elegir una aplicación del menú. Se ignoran mayúsculas, tildes, espacios, guiones y puntos. Si instalas otra aplicación pulsa **Actualizar aplicaciones**. Las entradas ambiguas, algunos accesos administrativos y programas sin entrada compatible pueden quedar fuera. No se aceptan rutas ni argumentos dictados.
 

@@ -396,7 +396,7 @@ async function pilot(action){
   state('thinking','Piloto · ejecutando en Windows');
   try{
     const data=typeof action==='string'?{action}:action;
-    const result=await local('/piloto',JSON.stringify(data));
+    const result=await local('/piloto',JSON.stringify(data),null,{'X-Piloto':pilotKey});
     if(id!==epoch)return;
     if(result.expression){
       const answer=result.expression+' = '+result.result;
@@ -441,7 +441,7 @@ async function loadApps(){
   select.replaceChildren(new Option('Buscando aplicaciones…',''));
   el('scanApps').disabled=true;
   try{
-    const res=await fetch('/aplicaciones',{method:'POST',headers:headers(crypto.randomUUID()),
+    const res=await fetch('/aplicaciones',{method:'POST',headers:{...headers(crypto.randomUUID()),'X-Piloto':pilotKey},
       credentials:'omit',redirect:'error',cache:'no-store',body:'{}'});
     if(!res.ok)throw Error();
     const data=await res.json();
@@ -455,7 +455,42 @@ async function loadApps(){
     installedApps.forEach((name,i)=>select.append(new Option(name,'app:'+i)));
   }
 }
-el('pilot').onchange=el('scanApps').onclick=()=>{appScan=appScan.then(loadApps);};
+let pilotKey='',pilotVersion=0;
+const pilotSwitch=el('pilot');
+pilotSwitch.checked=false;
+async function switchPilot(enabled,key=''){
+  const res=await fetch('/modo-piloto',{method:'POST',body:JSON.stringify(enabled),
+    headers:{...headers(crypto.randomUUID()),'X-Piloto':key},keepalive:true,
+    credentials:'omit',redirect:'error',cache:'no-store'});
+  if(!res.ok)throw Error();
+  if(enabled){
+    const value=(await res.json()).key;
+    if(!/^[a-f0-9]{64}$/.test(value))throw Error();
+    return value;
+  }
+}
+pilotSwitch.onchange=()=>{
+  const version=++pilotVersion,old=pilotKey,enabled=pilotSwitch.checked;
+  pilotKey='';
+  installedApps=[];
+  el('action').hidden=el('scanApps').hidden=true;
+  appScan=(async()=>{
+    try{
+      if(old)await switchPilot(false,old);
+      if(!enabled||version!==pilotVersion)return;
+      const key=await switchPilot(true);
+      if(version!==pilotVersion)return await switchPilot(false,key);
+      pilotKey=key;
+      await loadApps();
+    }catch{
+      if(version===pilotVersion){
+        pilotSwitch.checked=false;
+        line('system','No se confirmó el cambio de Piloto. Reinicia Ultrón.');
+      }
+    }
+  })();
+};
+el('scanApps').onclick=()=>{appScan=appScan.then(loadApps);};
 el('action').onchange=()=>{
   const name=el('action').value;el('action').value='';
   if(name)pilot(name.startsWith('app:')?{installed:installedApps[Number(name.slice(4))]}:name);
@@ -704,7 +739,9 @@ el('quit').onclick=async()=>{
     document.body.textContent='Ultrón está cerrado. Puedes cerrar esta pestaña.';
   }catch{line('system','No se confirmó el cierre del servidor local.');}
 };
-window.addEventListener('pagehide',()=>el('clear').click());
+window.addEventListener('pagehide',()=>{
+  pilotSwitch.checked=false;pilotSwitch.onchange();el('clear').click();
+});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&tracks)cancel();});
 
 refreshModels();

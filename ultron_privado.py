@@ -33,6 +33,7 @@ ROUTES = (
     "/silencio",
     "/pausa",
     "/piloto",
+    "/modo-piloto",
     "/aplicaciones",
 )
 ROOT = Path(__file__).resolve().parent
@@ -680,6 +681,8 @@ class PrivateServer(ThreadingHTTPServer):
         self.running = {}
         self.alex = Alex()
         self.pilot = Pilot()
+        self.pilot_lock = threading.Lock()
+        self.pilot_keys = set()
 
     def server_close(self):
         super().server_close()
@@ -790,6 +793,20 @@ class Panel(BaseHTTPRequestHandler):
             return self.send(408)
         if len(data) != int(size):
             return self.send(400)
+        key = self.headers.get("X-Piloto", "")
+        if self.path == "/modo-piloto":
+            with self.server.pilot_lock:
+                keys = self.server.pilot_keys
+                if data == b"false":
+                    keys.discard(key)
+                    return self.send(200)
+                if data != b"true":
+                    return self.send(400)
+                if len(keys) >= 64:
+                    return self.send(429)
+                key = secrets.token_hex(32)
+                keys.add(key)
+            return self.send(200, data=json.dumps({"key": key}))
         if self.path == "/pausa":
             if data not in PAUSES:
                 return self.send(400)
@@ -825,10 +842,14 @@ class Panel(BaseHTTPRequestHandler):
         if not lock.acquire(timeout=0.6):
             return self.send(429)
         try:
-            if self.path == "/aplicaciones":
-                result = self.server.pilot.refresh()
-            elif self.path == "/piloto":
-                result = self.server.pilot.handle(json.loads(data))
+            if self.path in ("/aplicaciones", "/piloto"):
+                with self.server.pilot_lock:
+                    if key not in self.server.pilot_keys:
+                        return self.send(403)
+                    if self.path == "/aplicaciones":
+                        result = self.server.pilot.refresh()
+                    else:
+                        result = self.server.pilot.handle(json.loads(data))
             elif self.path == "/memoria":
                 result = vault(json.loads(data))
             elif self.path != "/voz":

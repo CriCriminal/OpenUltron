@@ -183,8 +183,12 @@ assert.equal(vm.runInContext("command('abre paint y borra mis archivos')",sandbo
 assert.equal(vm.runInContext("command('no abras la calculadora')",sandbox),null);
 assert.equal(vm.runInContext("command('sube el volumen')",sandbox),'sube el volumen');
 const calls=[];
+const key='a'.repeat(64);
+sandbox.fetch=async path=>path==='/modo-piloto'?{ok:true,json:async()=>({key})}:{ok:true,json:async()=>({apps:[]})};
+get('pilot').checked=true;get('pilot').onchange();await vm.runInContext('appScan',sandbox);
 sandbox.fetch=async(path,opts)=>{
   assert.equal(path,'/piloto');
+  assert.equal(opts.headers['X-Piloto'],key);
   const data=JSON.parse(opts.body);calls.push(data);
   return {ok:true,json:async()=>({...data,result:155,verified:true,executed:'Abrir Calculadora'})};
 };
@@ -211,7 +215,7 @@ sandbox.fetch=async(path,opts)=>{
   assert.deepEqual(JSON.parse(opts.body),{installed:'Foxmail'});
   return {ok:true,json:async()=>({executed:'Abrir Foxmail'})};
 };
-get('pilot').onchange();await vm.runInContext('appScan',sandbox);
+get('scanApps').onclick();await vm.runInContext('appScan',sandbox);
 assert.equal(vm.runInContext("findApp('Abre Poy')",sandbox),null);
 assert.equal(vm.runInContext("findApp('Abre prueba-nueva').installed",sandbox),'Prueba Nueva');
 await record('');assert.equal(get('msg').value,'Abre Fox Mail.');

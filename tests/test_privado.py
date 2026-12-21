@@ -117,6 +117,8 @@ class PrivateTests(unittest.TestCase):
             "X-Ultron": self.panel.token,
             "X-Request-ID": rid or str(uuid.uuid4()),
         }
+        if path in ("/aplicaciones", "/piloto", "/modo-piloto"):
+            meta["X-Piloto"] = getattr(self, "pilot_key", "")
         meta.update(headers or {})
         c.request("POST", path, json.dumps(data), meta)
         if not wait:
@@ -266,18 +268,25 @@ class PrivateTests(unittest.TestCase):
     def test_direct_pilot(self, run):
         path = "/piloto"
         data = {"action": "calculadora"}
+        self.assertEqual(self.post(data, path)[0], 403)
+        self.assertEqual(self.post({}, "/aplicaciones")[0], 403)
+        self.pilot_key = self.post(True, "/modo-piloto")[1]["key"]
+        self.assertEqual(self.post(data, path, headers={"X-Piloto": "x"})[0], 403)
         self.assertEqual(self.post(data, path, headers={"X-Ultron": "x"})[0], 403)
         self.assertEqual(self.post({"action": "calc.exe /x"}, path)[0], 400)
         self.assertEqual(self.post({"ticket": "x", "approve": True}, path)[0], 400)
         self.assertEqual(self.post(data | {"path": "test"}, path)[0], 400)
         run.assert_not_called()
         self.assertEqual(self.post(data, path)[1]["executed"], "Abrir Calculadora")
+        self.assertEqual(self.post(False, "/modo-piloto")[0], 200)
+        self.assertEqual(self.post(data, path)[0], 403)
         run.assert_called_once_with("calculadora")
         self.assertFalse(self.fake.events)
 
     @patch.object(u, "execute_action")
     @patch.object(u, "calculate_windows", return_value=True)
     def test_calculation(self, calculate, run):
+        self.pilot_key = self.post(True, "/modo-piloto")[1]["key"]
         data = {"expression": "55+100", "open": True}
         for expr in ("55+100;cmd", "1/0", "5/2", "1.2+2", "1+2+3", "1+2\n"):
             self.assertEqual(self.post(data | {"expression": expr}, "/piloto")[0], 400)
@@ -324,6 +333,7 @@ class PrivateTests(unittest.TestCase):
             {"Name": "Duplicado", "AppID": "id1"},
             {"Name": "Duplicado", "AppID": "id2"},
         ]
+        self.pilot_key = self.post(True, "/modo-piloto")[1]["key"]
         api = "/aplicaciones"
         self.assertEqual(self.post({}, api, headers={"X-Ultron": "x"})[0], 403)
         scan.assert_not_called()
