@@ -43,7 +43,7 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
 <button id="load" disabled>Cargar</button></div>
 <span id="badge">● LOCAL</span><time class="jv-clock" id="clock"></time><button id="clear">Borrar chat</button></div></header>
 <main class="jv-stage">
-<aside class="jv-panel jv-log"><h2>Conversación</h2><div class="jv-log-body" id="chat" aria-live="polite"><p class="jv-hint">Escribe una consulta o pulsa la esfera para hablar. Pulsa de nuevo para terminar y revisa el texto antes de enviarlo.</p></div></aside>
+<aside class="jv-panel jv-log"><h2>Conversación</h2><div class="jv-log-body" id="chat" aria-live="polite"><p class="jv-hint">Escribe una consulta o pulsa la esfera para hablar. Pulsa otra vez para terminar y enviar. Para editar primero, elige «Revisar» en Sistema.</p></div></aside>
 <div class="jv-core-wrap"><button class="jv-core" id="core" aria-label="Iniciar o detener el micrófono"><svg viewBox="0 0 400 400" class="jv-rings" aria-hidden>
               <g class="r1"><circle cx="200" cy="200" r="192" stroke-width="9" stroke-dasharray="1.4 5.3" opacity=".55" /></g>
               <g class="r1"><circle cx="200" cy="200" r="192" stroke-width="16" stroke-dasharray="2.5 98" /></g>
@@ -57,7 +57,7 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
 <div class="jv-status"><span class="jv-dot"></span><span id="status" role="status">En espera</span></div>
 <div class="jv-mode-pills"><button class="jv-vis-pill" id="mic">Hablar</button><button class="jv-vis-pill" id="voice">Voz apagada</button></div></div>
 <div class="jv-right"><aside class="jv-panel"><h2>Sistema</h2><p id="modelInfo" class="jv-hint" aria-live="polite"></p><dl>
-<div><dt>Contexto</dt><dd id="memory">Sin resumir</dd></div><div><dt>Motor</dt><dd>Ollama</dd></div><div><dt>Dictado</dt><dd>Whisper · ES</dd></div><div><dt>Micrófono</dt><dd id="device">Apagado</dd></div></dl></aside>
+<div><dt>Contexto</dt><dd id="memory">Sin resumir</dd></div><div><dt>Motor</dt><dd>Ollama</dd></div><div><dt>Dictado</dt><dd><select id="engine" aria-label="Dictado"><option value="hex">Hex · ES</option><option value="whisper">Whisper · ES</option></select></dd></div><div><dt>Al terminar</dt><dd><select id="sendMode" aria-label="Al terminar de hablar"><option value="direct">Enviar</option><option value="review">Revisar</option></select></dd></div><div><dt>Micrófono</dt><dd id="device">Apagado</dd></div></dl></aside>
 <aside class="jv-panel"><h2>Privacidad</h2><dl><div><dt>Guardado</dt><dd>Manual</dd></div><div><dt>Cámara</dt><dd>Bloqueada</dd></div><div><dt>Piloto</dt><dd>Desactivado</dd></div></dl><p class="jv-hint">Copias locales cifradas. Esc detiene la respuesta o descarta el dictado.</p></aside></div>
 </main><form class="jv-bar" autocomplete="off"><button type="button" id="memBtn">Memoria</button><button type="button" id="detach" hidden>Quitar recuerdo</button><input id="msg" maxlength="8000" aria-label="Consulta" spellcheck="false" placeholder="Escribe tu consulta…" autocomplete="off"><button>Enviar</button></form></div>
 <dialog id="vault" aria-labelledby="vaultTitle">

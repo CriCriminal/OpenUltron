@@ -40,6 +40,12 @@ class FakeOllama(BaseHTTPRequestHandler):
         self.reply({"models": [self.server.model]})
 
     def do_POST(self):
+        if self.path.startswith("/transcriptions?"):
+            assert self.path == "/transcriptions?model=nemotron_3_5_asr&language=es"
+            assert self.headers["Authorization"] == "Bearer hex_" + "a" * 64
+            assert self.headers["Content-Type"] == "audio/wav"
+            assert self.rfile.read(int(self.headers["Content-Length"]))[:4] == b"RIFF"
+            return self.reply({"transcript": "voz local"})
         if self.path == "/api/show":
             self.rfile.read(int(self.headers["Content-Length"]))
             return self.reply(self.server.metadata)
@@ -48,6 +54,13 @@ class FakeOllama(BaseHTTPRequestHandler):
         self.server.events.append(obj)
         if "messages" not in obj:
             return self.reply({"done": True, "done_reason": "load"})
+        if obj["messages"][-1]["content"] == "flujo":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write('{"message":{"content":"¡Sí"}}\n'.encode())
+            if self.server.proceed.wait(4):
+                self.wfile.write(b'{"message":{"content":"!"},"done":true}\n')
+            return
         if obj["messages"][-1]["content"] == "esperar":
             self.server.started.set()
             self.connection.settimeout(4)
@@ -79,6 +92,7 @@ class PrivateTests(unittest.TestCase):
         cls.addClassCleanup(endpoint.stop)
 
     def setUp(self):
+        self.fake.proceed = threading.Event()
         self.fake.events = []
         self.fake.metadata = {
             "details": {"format": "gguf", "family": "qwen35"},
@@ -191,6 +205,47 @@ class PrivateTests(unittest.TestCase):
         self.assertFalse(self.post({}, "/modelos")[1]["models"])
         self.assertEqual(self.post(body())[0], 404)
         self.assertFalse(self.fake.events)
+
+    def test_hex(self):
+        import io
+        import os
+        import wave
+        from tempfile import TemporaryDirectory
+
+        audio = io.BytesIO()
+        with wave.open(audio, "wb") as wav:
+            wav.setparams((1, 2, 16000, 0, "NONE", "none"))
+            wav.writeframes(bytes(3200))
+        info = {
+            "apiVersion": "2",
+            "port": self.fake.server_port,
+            "pid": os.getpid(),
+            "token": "hex_" + "a" * 64,
+        }
+        with TemporaryDirectory() as folder, patch.dict(os.environ, APPDATA=folder):
+            path = Path(folder) / "hex" / "local-api.json"
+            path.parent.mkdir()
+            path.write_text(json.dumps(info), encoding="utf-8")
+            if os.name == "nt":
+                self.assertTrue(u.owns_listener(os.getpid(), self.fake.server_port))
+            with patch.object(u, "owns_listener", return_value=False):
+                with self.assertRaises(RuntimeError):
+                    u.hex_transcribe(audio.getvalue())
+            with patch.object(u, "owns_listener", return_value=True):
+                self.assertEqual(u.hex_transcribe(audio.getvalue()), "voz local")
+        self.assertFalse(self.fake.events)
+
+    def test_stream(self):
+        headers = {"Accept": "application/x-ndjson"}
+        c = self.post(body("flujo"), headers=headers, wait=False)
+        response = c.getresponse()
+        try:
+            self.assertEqual(json.loads(response.readline()), {"delta": "¡Sí"})
+        finally:
+            self.fake.proceed.set()
+        self.assertEqual(json.loads(response.readline()), {"delta": "!"})
+        self.assertEqual(json.loads(response.readline()), {"text": "¡Sí!"})
+        self.assertEqual(response.read(), b"")
 
     def test_chat(self):
         self.assertEqual(self.post(body()), (200, {"text": "¡Sí, señor!"}))

@@ -78,3 +78,39 @@ await ask();assert.equal(JSON.parse(requests.at(-1).options.body).reference,'');
 await get('forget').onclick();get('lock').onclick();await unlock();
 assert.equal(vm.runInContext('copies.length',sandbox),0);
 console.log('Memoria OK: cifrado, apertura, recuperación, referencia única y borrado.');
+const packets=new TextEncoder().encode('{"delta":"Sí"}\n{"text":"Sí"}\n');
+let received='';
+sandbox.res=new Response(new ReadableStream({start(c){
+  for(const byte of packets)c.enqueue(Uint8Array.of(byte));
+  c.close();
+}}));
+sandbox.collect=s=>{received+=s;};
+assert.equal((await vm.runInContext('readStream(res,collect)',sandbox)).text,'Sí');
+assert.equal(received,'Sí');
+sandbox.res=new Response('{"delta":"partial"}\n');
+await assert.rejects(vm.runInContext('readStream(res,collect)',sandbox),/incomplete/);
+let submitted=0;
+form.requestSubmit=()=>submitted++;
+get('msg').focus=()=>{};
+get('engine').value='hex';get('sendMode').value='direct';
+Object.assign(sandbox,{
+  Blob,DataView,setTimeout,
+  navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[]})}},
+  AudioContext:class{createAnalyser(){return {};}createMediaStreamSource(){return {connect(){}};}close(){}},
+  MediaRecorder:class{start(){}stop(){sandbox.done=this.onstop();}},
+  OfflineAudioContext:class{async decodeAudioData(){return {getChannelData:()=>new Float32Array([0,-1,1])};}},
+  fetch:async(path,opts)=>{
+    assert.equal(path,'/voz');assert.equal(opts.body.type,'audio/wav');
+    const data=new DataView(await opts.body.arrayBuffer());
+    assert.equal(data.getUint32(24,true),16000);assert.equal(data.byteLength,50);
+    return {ok:true,json:async()=>({text:'voz local'})};
+  }
+});
+async function record(text){
+  get('msg').value=text;get('msg').maxLength=8000;
+  await get('mic').onclick();await get('mic').onclick();await sandbox.done;
+}
+await record('');assert.equal(submitted,1);
+await record('borrador');assert.equal(submitted,1);assert.equal(get('msg').value,'borrador voz local');
+get('sendMode').value='review';await record('');assert.equal(submitted,1);
+console.log('Voz y flujo OK: WAV, envío directo, borrador, revisión y cortes UTF-8.');

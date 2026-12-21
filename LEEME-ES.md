@@ -18,7 +18,7 @@ Si usas uv, también puedes crear el entorno con `uv venv --python 3.12` e insta
 
 1. Inicia Ollama en tu equipo y abre **Start Ultron.cmd**. El panel se abre en el navegador. Mantén la consola abierta y usa Ctrl+C para cerrar el servidor.
 2. Elige un modelo de chat local y su contexto. «Actualizar» vuelve a buscar modelos ya instalados en Ollama. «Cargar» permite precalentarlo durante cinco minutos de inactividad sin enviar la conversación. También puedes escribir directamente. Se admiten modelos GGUF locales con capacidad de generación y al menos 8K de contexto. Se excluyen modelos remotos y TranslateGemma, reservado para Hex. El panel no descarga pesos. El tamaño en disco no indica la VRAM necesaria. MiMo se ofrece primero a 64K si está instalado. Reduce el contexto si falta memoria y comprueba el uso de GPU con `ollama ps`.
-3. Escribe o dicta con Hex en el campo de texto y revisa el mensaje antes de enviarlo. El botón de la esfera usa una instalación independiente de Whisper local. Puedes prescindir de él si utilizas Hex.
+3. Escribe o dicta con Hex en el campo de texto y revisa el mensaje antes de enviarlo. La esfera permite hablar directamente con Hex. Las respuestas aparecen por fragmentos y solo pasan al contexto cuando terminan.
 4. Pulsa Esc o Detener para cancelar la consulta. El servidor interrumpe el flujo HTTP específico hacia Ollama. Ollama decide cuándo liberar la carga. No se detienen otros modelos ni se cierra el servicio.
 5. «Borrar chat» elimina la conversación y el resumen de esta pestaña. No elimina registros de aplicaciones independientes. Cambiar de modelo conserva la conversación actual.
 
@@ -34,7 +34,11 @@ El navegador cifra el conjunto con AES-GCM de 256 bits y deriva la clave mediant
 
 ## Dictado opcional con la esfera
 
-Para usarlo, instala una vez Whisper y sus pesos desde una consola con conexión:
+En Windows, abre Hex con Nemotron 3.5 ASR ya instalado. En **Sistema** elige **Hex · ES** y **Enviar**. Pulsa **Hablar** o la esfera, permite el micrófono y pulsa de nuevo para enviar. Si se agotan los 30 segundos, hay un borrador o adjuntaste un recuerdo, revisa el texto antes de enviarlo. Elige **Revisar** para editar siempre. Esc cancela. Activa la voz local para oír las respuestas completas.
+
+El navegador convierte el audio a WAV mono a 16 kHz en memoria. El servidor comprueba el puerto y PID de Hex mediante Windows y lee su credencial de `%APPDATA%\hex\local-api.json` para llamar a la API local v2. Solo usa la transcripción en español, sin automatizar teclas, pegar texto ni aplicar las transformaciones de Hex. Si la API no está disponible, revisa Hex. No se cambia de motor automáticamente. El panel no guarda audio en disco. Las consultas de voz siguen las mismas reglas de memoria que las escritas.
+
+Whisper es una alternativa opcional. Solo si seleccionas ese motor, instala Whisper y sus pesos desde una consola con conexión:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install "faster-whisper>=1.2,<2" "av>=11,<19"
@@ -46,7 +50,7 @@ Durante el uso del panel, Whisper requiere pesos locales. Pulsa la esfera para i
 ## Contexto y privacidad
 
 - Por defecto el panel conserva el texto en RAM. Cuando el historial supera el 75 % del presupuesto conservador o 1.023 mensajes, el mismo modelo resume intercambios antiguos y conserva los más recientes completos. El presupuesto cuenta bytes UTF-8 más un margen por mensaje, no tokens exactos. Puede compactar antes del límite real. Los resúmenes pueden omitir detalles. Si falla la operación, el historial de contexto anterior permanece intacto.
-- El panel escucha en un puerto temporal de 127.0.0.1, valida origen y sesión y solo consulta al servicio local de Ollama en el puerto 11434. No admite una URL elegida por el cliente. Si falta el modelo, no hay sustitución automática. Usa una instalación de Ollama de confianza con pesos locales y sin redirecciones. El navegador, sus extensiones, Hex y Ollama son procesos independientes. Si requieres aislamiento total, verifica el funcionamiento sin conexión.
+- El panel escucha en un puerto temporal de 127.0.0.1, valida origen y sesión y consulta Ollama en el puerto 11434 y Hex en su puerto local al dictar. No admite una URL elegida por el cliente. Si falta el modelo, no hay sustitución automática. Usa una instalación de Ollama de confianza con pesos locales y sin redirecciones. El navegador, sus extensiones, Hex y Ollama son procesos independientes. Si requieres aislamiento total, verifica el funcionamiento sin conexión.
 - El panel no ofrece control del equipo, cámara, captura de pantalla, ejecución de herramientas ni acceso a archivos del usuario. Aunque el modelo elegido admita visión, esta versión solo le envía texto. No se ha instalado Windows-MCP.
 - Guarda audios, capturas, bases de datos y credenciales fuera del repositorio. Las exclusiones de Git son una precaución adicional. No protegen archivos ya registrados.
 - En el repositorio completo se conserva el código de la edición conectada. Ejecutar `ultron.ultron_desktop` o los instaladores del proyecto original puede habilitar otros servicios y permisos. El acceso privado solo ejecuta `ultron_privado.py`.

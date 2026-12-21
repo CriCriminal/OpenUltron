@@ -8,6 +8,7 @@ const canvas=document.querySelector('canvas'), orb=NeuralOrb.create(canvas), par
 const g=orb?null:canvas.getContext('2d'), mesh=orb?null:makeMesh();
 const states={idle:'idle',listening:'listen',thinking:'normal',speaking:'speak'};
 function state(next,label){
+  el('engine').disabled=el('sendMode').disabled=next!=='idle';
   el('memBtn').disabled=el('reload').disabled=next!=='idle';
   el('model').disabled=next!=='idle'||!catalog.length;
   el('load').disabled=el('ctx').disabled=next!=='idle'||!el('model').value;
@@ -38,16 +39,38 @@ function line(role,text){
   const p=document.createElement('p'), b=document.createElement('b');
   b.textContent=role==='user'?'Tú':role==='assistant'?'Ultrón':'Sistema';
   p.className='jv-line jv-'+(role==='assistant'?'ultron':role);
-  p.append(b,document.createTextNode(text));chat.append(p);chat.scrollTop=chat.scrollHeight;
+  const node=document.createTextNode(text);
+  p.append(b,node);chat.append(p);chat.scrollTop=chat.scrollHeight;
+  return node;
 }
 const session=document.querySelector('meta[name=session]').content;
 const headers=id=>({'X-Ultron':session,'X-Request-ID':id});
-async function local(path,body){
+async function readStream(res,onDelta){
+  const reader=res.body.getReader(),decoder=new TextDecoder();
+  let pending='';
+  try{
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)throw Error('incomplete');
+      pending+=decoder.decode(value,{stream:true});
+      const lines=pending.split('\n');pending=lines.pop();
+      for(const row of lines){
+        const event=JSON.parse(row);
+        if(event.error)throw Error('incomplete');
+        if(typeof event.text==='string')return event;
+        if(typeof event.delta==='string')onDelta(event.delta);
+      }
+    }
+  }finally{reader.releaseLock();}
+}
+async function local(path,body,onDelta){
   const job={id:crypto.randomUUID(),controller:new AbortController(),path};
   request=job;
   try{
     const res=await fetch(path,{method:'POST',body,signal:job.controller.signal,redirect:'error',
-      credentials:'omit',cache:'no-store',headers:headers(job.id)});
+      credentials:'omit',cache:'no-store',headers:{...headers(job.id),Accept:onDelta?'application/x-ndjson':'application/json'}});
+    if(res.ok&&onDelta&&res.headers?.get('content-type')?.startsWith('application/x-ndjson'))
+      return await readStream(res,onDelta);
     if(!res.ok)throw new Error(String(res.status));
     return await res.json();
   }finally{if(request===job)request=null;}
@@ -142,9 +165,16 @@ document.querySelector('form').onsubmit=async e=>{
   if(!el('model').value){line('system','Elige un modelo local antes de enviar.');return;}
   const id=++epoch;msg.value='';line('user',text);state('thinking','Procesando en el equipo');
   const reference=attached;detach();
+  let live;
   const turns=[...history,{role:'user',content:text}];
   try{
-    const reply=await local('/chat',JSON.stringify({messages:turns,reference,model:el('model').value,ctx:Number(el('ctx').value)}));
+    const reply=await local('/chat',JSON.stringify({messages:turns,reference,model:el('model').value,ctx:Number(el('ctx').value)}),chunk=>{
+      if(id!==epoch)return;
+      if(!live){live=line('assistant','');el('status').textContent='Respondiendo';}
+      const follow=chat.scrollHeight-chat.scrollTop-chat.clientHeight<50;
+      live.appendData(chunk);
+      if(follow)chat.scrollTop=chat.scrollHeight;
+    });
     const result=reply.text.trim();
     if(id!==epoch)return;
     if(!result)throw Error();
@@ -153,7 +183,8 @@ document.querySelector('form').onsubmit=async e=>{
       el('memory').textContent='Resumen local';
       line('system','Se resumió el contexto anterior. El resumen puede omitir detalles.');
     }
-    history=[...turns,{role:'assistant',content:result}];line('assistant',result);
+    history=[...turns,{role:'assistant',content:result}];
+    if(live)live.data=result;else line('assistant',result);
     const v=speak&&voice();
     if(v){
       const u=new SpeechSynthesisUtterance(result);u.voice=v;u.lang=v.lang;
@@ -161,6 +192,7 @@ document.querySelector('form').onsubmit=async e=>{
       state('speaking','Hablando');speechSynthesis.speak(u);return;
     }
   }catch(err){
+    if(live)live.appendData(' [Respuesta interrumpida]');
     if(id!==epoch)return;
     if(!msg.value)msg.value=text;
     const reasons={'404':'El modelo elegido no está instalado localmente. Revisa ollama list.',
@@ -170,9 +202,24 @@ document.querySelector('form').onsubmit=async e=>{
   }
   state('idle','En espera');
 };
+async function wav(blob){
+  const context=new OfflineAudioContext(1,1,16000);
+  const decoded=await context.decodeAudioData(await blob.arrayBuffer());
+  const samples=decoded.getChannelData(0).subarray(0,480000);
+  const bytes=new ArrayBuffer(44+samples.length*2),view=new DataView(bytes);
+  const tag=(pos,text)=>[...text].forEach((c,i)=>view.setUint8(pos+i,c.charCodeAt(0)));
+  tag(0,'RIFF');tag(8,'WAVEfmt ');tag(36,'data');
+  for(const [pos,n] of [[4,bytes.byteLength-8],[16,16],[24,16000],[28,32000],[40,samples.length*2]])
+    view.setUint32(pos,n,true);
+  for(const [pos,n] of [[20,1],[22,1],[32,2],[34,16]])view.setUint16(pos,n,true);
+  samples.forEach((v,i)=>view.setInt16(44+i*2,Math.max(-1,Math.min(1,v))*32767,true));
+  return new Blob([bytes],{type:'audio/wav'});
+}
 async function toggle(){
-  if(phase==='listening'){recorder.stop();release();state('thinking','Transcribiendo');return;}
+  if(phase==='listening'){recorder.userFinished=true;recorder.stop();release();state('thinking','Transcribiendo');return;}
   if(phase!=='idle'){cancel();return;}
+  const useHex=el('engine').value==='hex';
+  const direct=el('sendMode').value==='direct'&&!msg.value&&!attached;
   const id=++epoch;state('thinking','Solicitando micrófono');
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
@@ -185,14 +232,19 @@ async function toggle(){
       if(id!==epoch)return;
       release();state('thinking','Transcribiendo');
       try{
-        const {text}=await local('/voz',new Blob(chunks));
+        const blob=new Blob(chunks);
+        const data=useHex?await wav(blob):blob;
         if(id!==epoch)return;
+        const {text}=await local('/voz',data);
+        if(id!==epoch)return;
+        const send=direct&&recorder.userFinished&&!msg.value&&text.trim()&&text.length<=msg.maxLength;
         msg.value=(msg.value+' '+text).trim().slice(0,msg.maxLength);msg.focus();
         state('idle',text?'Revisa y envía':'No detecté voz');
-      }catch{if(id===epoch)state('idle','Revisa Whisper local');}
+        if(send)document.querySelector('form').requestSubmit();
+      }catch{if(id===epoch)state('idle',useHex?'Revisa Hex y Nemotron':'Revisa Whisper local');}
     };
-    recorder.start();state('listening','Escuchando · máximo 30 s');
-    timer=setTimeout(()=>{if(phase==='listening')toggle();},30000);
+    recorder.start();state('listening',direct?'Escuchando · pulsa para enviar · 30 s':'Escuchando · máximo 30 s');
+    timer=setTimeout(()=>{if(phase==='listening'){recorder.stop();release();state('thinking','Transcribiendo');}},30000);
   }catch{if(id===epoch){release();state('idle','Micrófono no disponible');}}
 }
 el('core').onclick=el('mic').onclick=toggle;
