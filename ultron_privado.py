@@ -17,8 +17,8 @@ import httpx
 
 ROOT = Path(__file__).resolve().parent
 OLLAMA = "http://127.0.0.1:11434"
-MODELS = {"mimo-v2.6:9b-q4_K_M": "MiMo 9B", "qwen3.5:9b": "Qwen 3.5 9B"}
-CONTEXTS = (65536, 98304)
+DEFAULT_MODEL = "mimo-v2.6:9b-q4_K_M"
+CONTEXTS = (8192, 16384, 32768, 65536, 98304)
 SYSTEM = (
     "Eres Ultrón. Responde en español de Colombia, con claridad y brevedad. "
     "No tienes acceso a internet, archivos, herramientas ni control del equipo. "
@@ -36,17 +36,68 @@ def weight(turn):
     return len(turn["content"].encode("utf-8")) + 32
 
 
-def validate(data):
+def allowed_name(name):
+    if not isinstance(name, str) or len(name) > 255:
+        return False
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*(?::[A-Za-z0-9._-]+)?", name):
+        return False
+    parts = name.split("/")
+    return (
+        not any(part in ("", ".", "..") for part in parts)
+        and not re.search(r"(?:^|[.:/-])cloud(?:$|[.:/-])", name, re.I)
+        and name.split("/")[-1].split(":")[0].lower() != "translategemma"
+    )
+
+
+async def installed(client):
+    listing = await client.get(OLLAMA + "/api/tags")
+    listing.raise_for_status()
+    return {
+        m["name"]: m
+        for m in listing.json()["models"]
+        if allowed_name(m.get("name"))
+        and not m.get("remote_host")
+        and not m.get("remote_model")
+    }
+
+
+async def describe(client, name, entry):
+    info = await client.post(OLLAMA + "/api/show", json={"model": name})
+    if info.status_code == 404:
+        raise MissingModel
+    info.raise_for_status()
+    meta = info.json()
+    details = meta.get("details") or {}
+    caps = meta.get("capabilities") or []
+    if (
+        meta.get("remote_host")
+        or meta.get("remote_model")
+        or details.get("format") != "gguf"
+        or "completion" not in caps
+    ):
+        raise MissingModel
+    fields = meta.get("model_info") or {}
+    arch = fields.get("general.architecture", details.get("family", ""))
+    maximum = fields.get(f"{arch}.context_length", 8192)
+    contexts = [n for n in CONTEXTS if n <= maximum]
+    if not contexts:
+        raise MissingModel
+    return {
+        "name": name,
+        "bytes": entry.get("size", 0),
+        "contexts": contexts,
+        "quant": details.get("quantization_level", ""),
+    }
+
+
+def validate(data, preload=False):
     if not isinstance(data, dict):
         raise ValueError
     model, ctx, turns = data.get("model"), data.get("ctx"), data.get("messages")
-    if (
-        not isinstance(model, str)
-        or model not in MODELS
-        or ctx not in CONTEXTS
-        or type(ctx) is not int
-    ):
+    if not allowed_name(model) or ctx not in CONTEXTS or type(ctx) is not int:
         raise ValueError
+    if preload:
+        return model, ctx, []
     if (
         not isinstance(turns, list)
         or not 1 <= len(turns) <= 4095
@@ -73,9 +124,10 @@ async def generate(client, model, ctx, messages, limit):
         "model": model,
         "messages": messages,
         "stream": True,
-        "think": False,
         "options": {"num_ctx": ctx, "num_predict": limit},
     }
+    if model in (DEFAULT_MODEL, "qwen3.5:9b"):
+        payload["think"] = False
     parts = []
     async with client.stream("POST", OLLAMA + "/api/chat", json=payload) as response:
         response.raise_for_status()
@@ -94,29 +146,38 @@ async def generate(client, model, ctx, messages, limit):
     raise RuntimeError("Flujo incompleto")
 
 
-async def answer(data):
-    model, ctx, turns = validate(data)
+async def answer(data, path="/chat"):
     async with httpx.AsyncClient(
         trust_env=False, follow_redirects=False, timeout=httpx.Timeout(300, connect=3)
     ) as client:
-        listing = await client.get(OLLAMA + "/api/tags")
-        listing.raise_for_status()
-        if not any(
-            m.get("name") == model
-            and not m.get("remote_host")
-            and not m.get("remote_model")
-            for m in listing.json()["models"]
-        ):
+        if path == "/modelos":
+            catalog = []
+            for name, entry in (await installed(client)).items():
+                try:
+                    catalog.append(await describe(client, name, entry))
+                except (MissingModel, httpx.HTTPError, TypeError, ValueError):
+                    continue
+            catalog.sort(key=lambda m: (m["name"] != DEFAULT_MODEL, m["name"].lower()))
+            return {"models": catalog}
+        model, ctx, turns = validate(data, path == "/cargar")
+        entry = (await installed(client)).get(model)
+        if entry is None:
             raise MissingModel
-        info = await client.post(OLLAMA + "/api/show", json={"model": model})
-        info.raise_for_status()
-        metadata = info.json()
-        if (
-            metadata.get("remote_host")
-            or metadata.get("remote_model")
-            or metadata.get("details", {}).get("format") != "gguf"
-        ):
-            raise MissingModel
+        spec = await describe(client, model, entry)
+        if ctx not in spec["contexts"]:
+            raise ValueError
+        if path == "/cargar":
+            payload = {
+                "model": model,
+                "stream": False,
+                "keep_alive": "5m",
+                "options": {"num_ctx": ctx},
+            }
+            response = await client.post(OLLAMA + "/api/chat", json=payload)
+            response.raise_for_status()
+            if not response.json().get("done") or response.json().get("error"):
+                raise RuntimeError
+            return {"loaded": model}
         result = {}
         # Agrupar intercambios completos. El navegador solo sustituye el contexto al recibir éxito.
         budget = 3 * ctx // 4
@@ -126,7 +187,7 @@ async def answer(data):
             while (total > ctx // 2 or len(turns) - cut > 511) and cut + 2 < len(turns):
                 total -= weight(turns[cut]) + weight(turns[cut + 1])
                 cut += 2
-            if not cut or sum(map(weight, turns[:cut])) > ctx - 4096:
+            if not cut or sum(map(weight, turns[:cut])) > ctx - 1536:
                 raise ValueError
             prompt = {
                 "role": "system",
@@ -147,7 +208,7 @@ async def answer(data):
                 ],
                 768,
             )
-            if len(summary.encode()) > 8192:
+            if len(summary.encode()) > min(8192, ctx // 4):
                 raise RuntimeError
             prefix = [
                 {
@@ -245,7 +306,7 @@ class Panel(BaseHTTPRequestHandler):
         self.send(200, kind, body)
 
     async def monitor(self, data, stopped):
-        task = asyncio.create_task(answer(data))
+        task = asyncio.create_task(answer(data, self.path))
         try:
             while not task.done():
                 if stopped.is_set() or select.select([self.connection], [], [], 0)[0]:
@@ -264,7 +325,7 @@ class Panel(BaseHTTPRequestHandler):
             or self.headers.get("Origin") != self.server.origin
             or self.headers.get("X-Ultron") != self.server.token
             or not re.fullmatch("[a-f0-9-]{36}", rid)
-            or self.path not in ("/chat", "/voz", "/cancel")
+            or self.path not in ("/chat", "/voz", "/cancel", "/modelos", "/cargar")
         ):
             return self.send(403)
         if self.path == "/cancel":
@@ -282,11 +343,11 @@ class Panel(BaseHTTPRequestHandler):
             return self.send(408)
         if len(data) != int(size):
             return self.send(400)
-        lock = self.server.chat_lock if self.path == "/chat" else self.server.voice_lock
+        lock = self.server.voice_lock if self.path == "/voz" else self.server.chat_lock
         if not lock.acquire(timeout=0.6):
             return self.send(429)
         try:
-            if self.path == "/chat":
+            if self.path != "/voz":
                 stopped = threading.Event()
                 self.server.running[rid] = stopped
                 try:

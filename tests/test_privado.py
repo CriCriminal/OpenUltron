@@ -13,7 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ultron_privado as u  # noqa: E402
 
-MODEL = next(iter(u.MODELS))
+MODEL = u.DEFAULT_MODEL
 
 
 def body(text="¿Cómo estás?"):
@@ -46,6 +46,8 @@ class FakeOllama(BaseHTTPRequestHandler):
         assert self.path == "/api/chat"
         obj = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.events.append(obj)
+        if "messages" not in obj:
+            return self.reply({"done": True, "done_reason": "load"})
         if obj["messages"][-1]["content"] == "esperar":
             self.server.started.set()
             self.connection.settimeout(4)
@@ -78,7 +80,11 @@ class PrivateTests(unittest.TestCase):
 
     def setUp(self):
         self.fake.events = []
-        self.fake.metadata = {"details": {"format": "gguf"}}
+        self.fake.metadata = {
+            "details": {"format": "gguf", "family": "qwen35"},
+            "capabilities": ["completion", "vision"],
+            "model_info": {"qwen35.context_length": 131072},
+        }
         self.fake.model = {"name": MODEL}
         self.fake.started = threading.Event()
         self.fake.closed = threading.Event()
@@ -114,7 +120,7 @@ class PrivateTests(unittest.TestCase):
         self.assertEqual(self.post(body(), "/control")[0], 403)
         for change in (
             dict(model="remote:cloud"),
-            dict(ctx=8192),
+            dict(ctx=1234),
             dict(messages=[{"role": "system", "content": "bad"}]),
         ):
             self.assertEqual(self.post(body() | change)[0], 400)
@@ -128,6 +134,35 @@ class PrivateTests(unittest.TestCase):
 
     def test_remote_alias(self):
         self.fake.metadata["remote_host"] = "https://example.org"
+        self.assertEqual(self.post(body())[0], 404)
+        self.assertFalse(self.fake.events)
+
+    def test_local_catalog(self):
+        name = "equipo/otro:4b"
+        self.fake.model = {"name": name, "size": 123}
+        self.fake.metadata["model_info"]["qwen35.context_length"] = 16384
+        code, data = self.post({}, "/modelos")
+        self.assertEqual(code, 200)
+        spec = data["models"][0]
+        self.assertEqual(spec["name"], name)
+        self.assertEqual(spec["contexts"], [8192, 16384])
+        self.assertFalse(self.fake.events)
+        self.assertEqual(self.post(body() | {"model": name})[0], 400)
+        choice = {"model": name, "ctx": 16384}
+        self.assertEqual(self.post(choice, "/cargar"), (200, {"loaded": name}))
+        self.assertNotIn("messages", self.fake.events[-1])
+        self.assertEqual(self.post(body() | choice)[0], 200)
+        self.assertEqual(self.fake.events[-1]["model"], name)
+        self.assertNotIn("think", self.fake.events[-1])
+
+    def test_hidden(self):
+        for name in ("x:cloud", "x:7b-cloud", "translategemma:4b", "../test"):
+            self.fake.model = {"name": name}
+            self.assertFalse(self.post({}, "/modelos")[1]["models"])
+            self.assertEqual(self.post(body() | {"model": name}, "/cargar")[0], 400)
+        self.fake.model = {"name": MODEL}
+        self.fake.metadata["capabilities"] = ["embedding"]
+        self.assertFalse(self.post({}, "/modelos")[1]["models"])
         self.assertEqual(self.post(body())[0], 404)
         self.assertFalse(self.fake.events)
 

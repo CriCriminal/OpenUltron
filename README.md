@@ -2,7 +2,7 @@
 
 **[Inicio privado en Windows y guía de instalación](LEEME-ES.md)**
 
-Abre **Start Ultron.cmd** para usar la esfera original con Ollama local. El panel privado inicia con MiMo 9B a 64K. Incluye selección de modelo, resumen local y cancelación de consultas. No controla el escritorio. Los instaladores y servicios de la edición conectada se mantienen por separado.
+Abre **Start Ultron.cmd** para usar la esfera original con Ollama local. El panel privado detecta los modelos de chat locales de Ollama y prefiere MiMo 9B a 64K si está instalado. Incluye selección de modelo, resumen local y cancelación de consultas. No controla el escritorio. Los instaladores y servicios de la edición conectada se mantienen por separado.
 
 ## Documentación de la edición conectada
 

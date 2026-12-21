@@ -13,12 +13,20 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
 #controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 #controls label{font-size:12px}
 @media(max-width:800px){.jv-top .jv-brand,#badge{display:none}.jv-top{flex-wrap:wrap;height:auto}#controls{gap:3px}}
+#model{max-width:min(28vw,310px);text-overflow:ellipsis}
+#controls button{padding:6px 11px;font-size:13px}#controls button:hover{border-color:var(--acc)}
+#controls #reload{font-size:18px;line-height:16px}#controls #load{color:#ffb5ae}
+#controls :disabled{opacity:.55;cursor:default}#modelInfo{max-width:100%;overflow-wrap:anywhere;margin-bottom:10px}
+@media(max-width:1020px){.jv-clock,.jv-sub{display:none}}
+@media(max-width:800px){.jv-top-right{flex-wrap:wrap}#model{max-width:42vw}.jv-stage{min-height:0}}
 </style>
 <div class="jv jv-idle" id="panel"><div class="jv-grid"></div>
 <header class="jv-top"><div><div class="jv-brand">ULTRON</div><div class="jv-sub">Open Ultron · Nitish · ES-CO</div></div>
 <div class="jv-top-right"><div id="controls"><select id="model" aria-label="Modelo local">
-<option value="mimo-v2.6:9b-q4_K_M">MiMo 9B</option><option value="qwen3.5:9b">Qwen 3.5 9B</option></select>
-<select id="ctx" aria-label="Contexto"><option value="65536">64K</option><option value="98304">96K</option></select></div>
+<option value="">Buscando modelos…</option></select>
+<select id="ctx" aria-label="Contexto"></select>
+<button id="reload" title="Actualizar lista de modelos locales" aria-label="Actualizar modelos">↻</button>
+<button id="load" disabled>Cargar</button></div>
 <span id="badge">● LOCAL</span><time class="jv-clock" id="clock"></time><button id="clear">Borrar chat</button></div></header>
 <main class="jv-stage">
 <aside class="jv-panel jv-log"><h2>Conversación</h2><div class="jv-log-body" id="chat" aria-live="polite"><p class="jv-hint">Escribe una consulta o pulsa la esfera para hablar. Pulsa de nuevo para terminar y revisa el texto antes de enviarlo.</p></div></aside>
@@ -34,7 +42,7 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
             </svg><canvas class="jv-canvas"></canvas></button>
 <div class="jv-status"><span class="jv-dot"></span><span id="status" role="status">En espera</span></div>
 <div class="jv-mode-pills"><button class="jv-vis-pill" id="mic">Hablar</button><button class="jv-vis-pill" id="voice">Voz apagada</button></div></div>
-<div class="jv-right"><aside class="jv-panel"><h2>Sistema</h2><dl>
+<div class="jv-right"><aside class="jv-panel"><h2>Sistema</h2><p id="modelInfo" class="jv-hint" aria-live="polite"></p><dl>
 <div><dt>Contexto</dt><dd id="memory">Sin resumir</dd></div><div><dt>Motor</dt><dd>Ollama</dd></div><div><dt>Dictado</dt><dd>Whisper · ES</dd></div><div><dt>Micrófono</dt><dd id="device">Apagado</dd></div></dl></aside>
 <aside class="jv-panel"><h2>Privacidad</h2><dl><div><dt>Historial</dt><dd>En memoria</dd></div><div><dt>Cámara</dt><dd>Bloqueada</dd></div><div><dt>Piloto</dt><dd>Desactivado</dd></div></dl><p class="jv-hint">Sin respaldo en la nube. Esc detiene la respuesta o descarta el dictado.</p></aside></div>
 </main><form class="jv-bar" autocomplete="off"><input id="msg" maxlength="8000" aria-label="Consulta" spellcheck="false" placeholder="Escribe tu consulta…" autocomplete="off"><button>Enviar</button></form></div>

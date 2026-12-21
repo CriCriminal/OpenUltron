@@ -19,14 +19,20 @@ async function fetch(path,options){
   assert.equal(options.headers['X-Ultron'],'session');
   requests.push({path,options});
   if(path==='/cancel')return;
+  if(path==='/modelos')return {ok:true,json:async()=>({models:[
+    {name:'mimo-v2.6:9b-q4_K_M',contexts:[8192,65536,98304]},
+    {name:'prueba:4b',contexts:[8192,16384]}]})};
+  if(path==='/cargar')return {ok:true,json:async()=>({loaded:'prueba:4b'})};
   assert.equal(path,'/chat');
   if(slow)return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(Error('abort'))));
   return {ok:!fail,status:fail?404:200,json:async()=>({text:'ok'})};
 }
 const source=fs.readFileSync(new URL('privado.js',root),'utf8');
 vm.runInNewContext(source.replace(/^import .*;$/gm,''),{document,window,fetch,crypto:{randomUUID},
-  AbortController,NeuralOrb:{create:()=>({})},OrbParams:class{},requestAnimationFrame(){},
+  Option:class{},AbortController,NeuralOrb:{create:()=>({})},OrbParams:class{},requestAnimationFrame(){},
   setInterval(){},clearTimeout,performance});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(get('model').value,'mimo-v2.6:9b-q4_K_M');
 function ask(){get('msg').value='hola';return form.onsubmit({preventDefault(){}});}
 for(let i=0;i<7;i++)await ask();
 const sent=JSON.parse(requests.at(-1).options.body);
@@ -38,4 +44,11 @@ assert.equal(requests.at(-1).options.headers['X-Request-ID'],requests.at(-2).opt
 slow=false;fail=true;await ask();assert.equal(get('msg').value,'hola');
 get('clear').onclick();fail=false;await ask();
 assert.equal(JSON.parse(requests.at(-1).options.body).messages.length,1);
+get('model').value='prueba:4b';get('model').onchange();
+assert.equal(get('ctx').value,'16384');
+await get('load').onclick();
+assert.equal(get('status').textContent,'Modelo cargado');
+assert.deepEqual(JSON.parse(requests.at(-1).options.body),{model:'prueba:4b',ctx:16384});
+await get('reload').onclick();await ask();
+assert.equal(JSON.parse(requests.at(-1).options.body).model,'prueba:4b');
 console.log('Panel OK: historial, contexto, cancelación, fallo local y borrado.');

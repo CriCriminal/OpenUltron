@@ -17,7 +17,7 @@ Si usas uv, también puedes crear el entorno con `uv venv --python 3.12` e insta
 ## Uso
 
 1. Inicia Ollama en tu equipo y abre **Start Ultron.cmd**. El panel se abre en el navegador. Mantén la consola abierta y usa Ctrl+C para cerrar el servidor.
-2. Selecciona MiMo 9B o Qwen 3.5 9B. El ajuste inicial es MiMo a 65.536 tokens. Prueba 98.304 si dispones de margen. El ajuste afecta solo a las peticiones del panel. Puedes comprobar el uso de GPU con `ollama ps`.
+2. Elige un modelo de chat local y su contexto. «Actualizar» vuelve a buscar modelos ya instalados en Ollama. «Cargar» permite precalentarlo durante cinco minutos de inactividad sin enviar la conversación. También puedes escribir directamente. Se admiten modelos GGUF locales con capacidad de generación y al menos 8K de contexto. Se excluyen modelos remotos y TranslateGemma, reservado para Hex. El panel no descarga pesos. El tamaño en disco no indica la VRAM necesaria. MiMo se ofrece primero a 64K si está instalado. Reduce el contexto si falta memoria y comprueba el uso de GPU con `ollama ps`.
 3. Escribe o dicta con Hex en el campo de texto y revisa el mensaje antes de enviarlo. El botón de la esfera usa una instalación independiente de Whisper local. Puedes prescindir de él si utilizas Hex.
 4. Pulsa Esc o Detener para cancelar la consulta. El servidor interrumpe el flujo HTTP específico hacia Ollama. Ollama decide cuándo liberar la carga. No se detienen otros modelos ni se cierra el servicio.
 5. «Borrar chat» elimina la conversación y el resumen de esta pestaña. No elimina registros de aplicaciones independientes. Cambiar de modelo conserva la conversación actual.

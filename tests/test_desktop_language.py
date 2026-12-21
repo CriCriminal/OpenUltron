@@ -8,9 +8,10 @@ ultron_desktop = pytest.importorskip("ultron.ultron_desktop")
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        (None, "en"),
-        ("", "en"),
-        ("   ", "en"),
+        (None, "es"),
+        ("", "es"),
+        ("   ", "es"),
+        ("en", "en"),
         ("pt", "pt"),
         (" PT ", "pt"),
         ("es", "es"),
@@ -26,6 +27,13 @@ def test_stt_language(monkeypatch, value, expected):
 
 def test_system_prompt_without_reply_language(monkeypatch):
     monkeypatch.delenv("ULTRON_REPLY_LANGUAGE", raising=False)
+    base = ultron_desktop.Brain.SYSTEM
+    suffix = " Always reply in Colombian Spanish, whatever language the request is in."
+    assert ultron_desktop.Brain.system_prompt() == base + suffix
+
+
+def test_empty_reply_language(monkeypatch):
+    monkeypatch.setenv("ULTRON_REPLY_LANGUAGE", "")
     assert ultron_desktop.Brain.system_prompt() == ultron_desktop.Brain.SYSTEM
 
 

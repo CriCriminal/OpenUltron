@@ -8,7 +8,9 @@ const canvas=document.querySelector('canvas'), orb=NeuralOrb.create(canvas), par
 const g=orb?null:canvas.getContext('2d'), mesh=orb?null:makeMesh();
 const states={idle:'idle',listening:'listen',thinking:'normal',speaking:'speak'};
 function state(next,label){
-  el('model').disabled=el('ctx').disabled=next!=='idle';
+  el('reload').disabled=next!=='idle';
+  el('model').disabled=next!=='idle'||!catalog.length;
+  el('load').disabled=el('ctx').disabled=next!=='idle'||!el('model').value;
   phase=next; since=performance.now(); el('panel').className='jv jv-'+next;
   el('status').textContent=label;
   el('mic').textContent=next==='idle'?'Hablar':next==='listening'?'Terminar':'Detener';
@@ -57,13 +59,75 @@ function release(){
 function cancel(){
   ++epoch;
   if(request){
-    if(request.path==='/chat')fetch('/cancel',{method:'POST',headers:headers(request.id),
+    if(request.path!=='/voz')fetch('/cancel',{method:'POST',headers:headers(request.id),
       credentials:'omit',redirect:'error',keepalive:true}).catch(()=>{});
     request.controller.abort();
   }
   if(recorder?.state==='recording')recorder.stop();release();
   window.speechSynthesis?.cancel();state('idle','En espera');
 }
+let catalog=[];
+function selection(){
+  const spec=catalog.find(item=>item.name===el('model').value);
+  const ctx=el('ctx'), preferred=Number(ctx.value)||65536;
+  ctx.replaceChildren();
+  if(spec){
+    for(const n of spec.contexts)ctx.append(new Option((n/1024)+'K',String(n)));
+    ctx.value=String(spec.contexts.filter(n=>n<=preferred).pop()||spec.contexts[0]);
+    const size=spec.bytes?(spec.bytes/1e9).toFixed(1)+' GB en disco':'';
+    el('modelInfo').textContent=[spec.name,spec.quant,size].filter(Boolean).join(' · ');
+    el('model').title=spec.name;
+  }else{
+    el('modelInfo').textContent='Elige un modelo de chat de Ollama.';
+  }
+  state('idle',spec?'En espera':'Elige un modelo');
+}
+async function refreshModels(){
+  if(phase!=='idle')return;
+  const id=++epoch, previous=el('model').value;
+  state('thinking','Buscando modelos');
+  try{
+    const {models}=await local('/modelos','{}');
+    if(id!==epoch)return;
+    catalog=models;
+    const select=el('model');
+    select.replaceChildren();
+    const absent=previous&&!models.some(m=>m.name===previous);
+    if(!models.length||absent)select.append(new Option(models.length?'Elige un modelo':'Sin modelos',''));
+    for(const item of models){
+      select.append(new Option(item.name,item.name));
+    }
+    select.value=absent?'':previous||models[0]?.name||'';
+    selection();
+    if(!models.length)line('system','Instala un modelo de chat GGUF en Ollama y pulsa ↻ para actualizar.');
+    else if(absent)line('system','El modelo anterior ya no está disponible. Elige otro para continuar.');
+  }catch{
+    if(id!==epoch)return;
+    catalog=[];
+    el('model').replaceChildren(new Option('Ollama sin conexión',''));
+    selection();
+    state('idle','Revisa Ollama');
+    line('system','Inicia Ollama en tu equipo y pulsa ↻ para volver a buscar.');
+  }
+}
+el('reload').onclick=refreshModels;
+el('model').onchange=selection;
+el('ctx').onchange=()=>state('idle','En espera');
+el('load').onclick=async()=>{
+  if(phase!=='idle'||!el('model').value)return;
+  const id=++epoch;
+  state('thinking','Cargando modelo');
+  try{
+    const {loaded}=await local('/cargar',JSON.stringify({model:el('model').value,ctx:Number(el('ctx').value)}));
+    if(id!==epoch)return;
+    if(loaded!==el('model').value)throw Error();
+    state('idle','Modelo cargado');
+  }catch{
+    if(id!==epoch)return;
+    state('idle','Carga fallida');
+    line('system','No se pudo cargar el modelo. Actualiza la lista o prueba con menos contexto.');
+  }
+};
 const voice=()=>window.speechSynthesis?.getVoices().filter(v=>v.localService && /^es[-_]/i.test(v.lang))
   .sort((a,b)=>Number(b.lang==='es-CO')-Number(a.lang==='es-CO'))[0];
 el('voice').onclick=()=>{
@@ -75,6 +139,7 @@ el('voice').onclick=()=>{
 window.speechSynthesis?.getVoices();
 document.querySelector('form').onsubmit=async e=>{
   e.preventDefault();const text=msg.value.trim();if(!text||phase!=='idle')return;
+  if(!el('model').value){line('system','Elige un modelo local antes de enviar.');return;}
   const id=++epoch;msg.value='';line('user',text);state('thinking','Procesando en el equipo');
   const turns=[...history,{role:'user',content:text}];
   try{
@@ -134,3 +199,5 @@ el('clear').onclick=()=>{cancel();history=[];el('memory').textContent='Sin resum
 window.addEventListener('keydown',e=>{if(e.key==='Escape')cancel();});
 window.addEventListener('pagehide',()=>el('clear').click());
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&tracks)cancel();});
+
+refreshModels();
