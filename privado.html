@@ -33,6 +33,17 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
 
 #detach[hidden]{display:none}
 @media(max-width:640px){.jv-bar{flex-wrap:wrap}.jv-bar input{min-width:100px}}
+#soundBox{width:min(370px,82vw);background:#15090c;color:#ffebe8;border:1px solid #9c3934;border-radius:18px;padding:24px;font:15px system-ui}
+#soundBox::backdrop{background:#050103cc;backdrop-filter:blur(6px)}
+#soundBox h2{margin-top:0;color:#ff9287}#soundBox label{display:block;margin:18px 0}
+#soundBox output{float:right}#soundBox input{display:block;width:100%;accent-color:#ff5952}
+#soundBox button{background:#290c0d;border:1px solid #752c2b;border-radius:9px;padding:9px 18px}
+#soundBox p{color:#ebc1bc;line-height:1.5}
+#files{background:#13090c;color:#ffe8e4;border:1px solid #9c3934;border-radius:18px;width:min(640px,85vw);padding:22px;font:15px system-ui}
+#files::backdrop{background:#050103cc}#preview{max-width:100%;max-height:46vh}
+#excerpt{white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto}
+#files button{padding:10px;border:1px solid #752c2b;border-radius:8px;background:#290c0d;margin:6px 0}
+#action{display:block;width:100%;margin:6px 0}#action[hidden]{display:none}
 </style>
 <div class="jv jv-idle" id="panel"><div class="jv-grid"></div>
 <header class="jv-top"><div><div class="jv-brand">ULTRON</div><div class="jv-sub">Open Ultron · Nitish · ES-CO</div></div>
@@ -55,11 +66,27 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
               <g class="jv-spin"><circle cx="200" cy="200" r="132" stroke-width="4" stroke-dasharray="90 740" /></g>
             </svg><canvas class="jv-canvas"></canvas></button>
 <div class="jv-status"><span class="jv-dot"></span><span id="status" role="status">En espera</span></div>
-<div class="jv-mode-pills"><button class="jv-vis-pill" id="mic">Hablar</button><button class="jv-vis-pill" id="voice">Voz apagada</button></div></div>
+<div class="jv-mode-pills"><button class="jv-vis-pill" id="mic">Hablar</button><button class="jv-vis-pill" id="voice">Voz apagada</button><button class="jv-vis-pill" id="sound">Ajustar voz</button></div></div>
 <div class="jv-right"><aside class="jv-panel"><h2>Sistema</h2><p id="modelInfo" class="jv-hint" aria-live="polite"></p><dl>
 <div><dt>Contexto</dt><dd id="memory">Sin resumir</dd></div><div><dt>Motor</dt><dd>Ollama</dd></div><div><dt>Dictado</dt><dd><select id="engine" aria-label="Dictado"><option value="hex">Hex · ES</option><option value="whisper">Whisper · ES</option></select></dd></div><div><dt>Al terminar</dt><dd><select id="sendMode" aria-label="Al terminar de hablar"><option value="direct">Enviar</option><option value="review">Revisar</option></select></dd></div><div><dt>Micrófono</dt><dd id="device">Apagado</dd></div></dl></aside>
-<aside class="jv-panel"><h2>Privacidad</h2><dl><div><dt>Guardado</dt><dd>Manual</dd></div><div><dt>Cámara</dt><dd>Bloqueada</dd></div><div><dt>Piloto</dt><dd>Desactivado</dd></div></dl><p class="jv-hint">Copias locales cifradas. Esc detiene la respuesta o descarta el dictado.</p></aside></div>
-</main><form class="jv-bar" autocomplete="off"><button type="button" id="memBtn">Memoria</button><button type="button" id="detach" hidden>Quitar recuerdo</button><input id="msg" maxlength="8000" aria-label="Consulta" spellcheck="false" placeholder="Escribe tu consulta…" autocomplete="off"><button>Enviar</button></form></div>
+<aside class="jv-panel"><h2>Privacidad</h2><dl><div><dt>Guardado</dt><dd>Manual</dd></div><div><dt>Cámara</dt><dd>Bloqueada</dd></div><div><dt>Piloto</dt><dd><label><input type="checkbox" id="pilot"> Windows</label></dd></div></dl><p class="jv-hint"><select id="action" aria-label="Acción con aprobación" hidden></select> Cada acción requiere aprobación. Esc detiene la respuesta o descarta el dictado.</p></aside></div>
+</main><form class="jv-bar" autocomplete="off"><button type="button" id="attach" title="Adjuntar archivo o captura" aria-label="Adjuntar archivo o captura">+</button><button type="button" id="memBtn">Memoria</button><button type="button" id="detach" hidden>Quitar recuerdo</button><input id="msg" maxlength="8000" aria-label="Consulta" spellcheck="false" placeholder="Escribe tu consulta…" autocomplete="off"><button>Enviar</button></form></div>
+<dialog id="files" aria-label="Adjuntar al chat">
+<h2>Adjuntar al chat</h2>
+<p>Solo se envía a Ollama local cuando pulses Enviar. Revisa la vista previa. El contenido de la respuesta puede quedar en el historial.</p>
+<input id="file" type="file" accept=".txt,.csv,.md,.json,.png,.jpg,.jpeg,.webp">
+<button id="screen">Capturar una ventana o pantalla</button>
+<p id="filename"></p><img id="preview" alt="Vista previa" hidden><pre id="excerpt" hidden></pre>
+<button id="removeFile">Quitar</button> <button id="keepFile">Cerrar</button>
+</dialog>
+<dialog id="soundBox" aria-labelledby="voiceTitle">
+<h2 id="voiceTitle">Voz local</h2>
+<label>Motor <select id="reader"><option value="alex">Alex · Kokoro FP32</option><option value="windows">Windows · ES</option></select></label>
+<label>Velocidad <output id="pace">1.00×</output><input type="range" id="rate" min="0.75" max="1.25" step="0.05" value="1"></label>
+<label>Volumen <output id="amount">100 %</output><input type="range" id="level" min="0" max="100" value="100"></label>
+<p>Prueba la voz y pulsa «Voz apagada» para activar la lectura del chat. Esc interrumpe la reproducción.</p>
+<button id="testVoice">Probar voz</button> <button id="closeSound">Cerrar</button>
+</dialog>
 <dialog id="vault" aria-labelledby="vaultTitle">
 <div class="tools"><strong id="vaultTitle">Memoria local</strong><button id="dismiss">Cerrar</button></div>
 <p id="notice" role="status"></p>

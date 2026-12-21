@@ -54,13 +54,27 @@ Whisper es una alternativa opcional. Solo si seleccionas ese motor, instala Whis
 .\.venv\Scripts\python.exe -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"
 ```
 
-Durante el uso del panel, Whisper requiere pesos locales. Pulsa la esfera para iniciar y terminar el dictado, con un límite de 30 segundos. Esc descarta la captura. Una transcripción ya enviada a Whisper puede seguir procesándose en CPU aunque se descarte el resultado. Para leer respuestas se requiere una voz española que el navegador identifique como local.
+Durante el uso del panel, Whisper requiere pesos locales. Pulsa la esfera para iniciar y terminar el dictado, con un límite de 30 segundos. Esc descarta la captura. Una transcripción ya enviada a Whisper puede seguir procesándose en CPU aunque se descarte el resultado. Para usar el lector de Windows se requiere una voz española que el navegador identifique como local.
+
+## Voz de Alex en CPU
+
+En **Ajustar voz** elige **Alex · Kokoro FP32** y pulsa **Probar voz**. Activa la lectura con **Voz apagada**. La velocidad inicial es 1,00 y no hay filtros ni cambio de tono. Se reproduce por frases. Pulsa **Alex activo** para silenciar la voz o **Esc** para detener también la respuesta. La síntesis de una frase en curso puede terminar en CPU después de silenciarla.
+
+Se reutiliza el entorno existente `%USERPROFILE%\KokoroVoz\.venv\Scripts\python.exe` con kokoro-onnx, NumPy, eSpeak y ONNX Runtime CPU. Coloca `kokoro-v1.0.onnx` (FP32) y `voices-v1.0.bin` en `%USERPROFILE%\KokoroVoz` o sus subcarpetas models, model o assets. No hay descargas automáticas. Un proceso auxiliar recibe frases mediante tuberías y entrega audio mono de 24 kHz a la pestaña. Se inicia al usar la voz y se cierra con el servidor. No se abre otro puerto. Si falla, el chat sigue disponible.
+
+## Piloto de Windows y adjuntos
+
+Activa **Piloto → Windows** en Privacidad. Elige una acción del menú o pide una sola acción por voz o por escrito. Ejemplos válidos son «Abre la calculadora», «Abre el bloc de notas», «Abre Paint», «Abre el explorador de archivos», «Abre el administrador de tareas», «Sube el volumen», «Baja el volumen», «Silencio» y «Reproducir o pausar». Revisa la vista previa. Aceptar autoriza solo esa acción durante un máximo de 60 segundos. Cancelar la descarta. El permiso se consume incluso si Windows devuelve un error.
+
+El panel reconoce órdenes completas sin adjuntos y con Piloto activado. Las demás consultas pasan al chat. Ni el modelo ni los documentos reciben acceso a la ejecución. No permite comandos arbitrarios, clics libres, eliminación de archivos o navegación autónoma. La confirmación de envío indica que Windows recibió la solicitud, sin verificar el estado de la ventana.
+
+Pulsa **+** para adjuntar un archivo TXT, CSV, MD o JSON en UTF-8 de hasta 48 KB, una imagen PNG, JPEG o WebP de hasta 12 MB o una captura única mediante el selector del navegador. Las imágenes se redimensionan y convierten a JPEG. Usa un modelo con visión. Revisa la vista previa antes de enviar. El adjunto se usa una vez y no se guarda en las copias, pero la respuesta puede repetir sus datos. Si falta contexto, usa un archivo más pequeño o aumenta el contexto.
 
 ## Contexto y privacidad
 
 - Por defecto el panel conserva el texto en RAM. Cuando el historial supera el 75 % del presupuesto conservador o 1.023 mensajes, el mismo modelo resume intercambios antiguos y conserva los más recientes completos. El presupuesto cuenta bytes UTF-8 más un margen por mensaje, no tokens exactos. Puede compactar antes del límite real. Los resúmenes pueden omitir detalles. Si falla la operación, el historial de contexto anterior permanece intacto.
 - El panel escucha en un puerto temporal de 127.0.0.1, valida origen y sesión y consulta Ollama en el puerto 11434 y Hex en su puerto local al dictar. No admite una URL elegida por el cliente. Si falta el modelo, no hay sustitución automática. Usa una instalación de Ollama de confianza con pesos locales y sin redirecciones. El navegador, sus extensiones, Hex y Ollama son procesos independientes. Si requieres aislamiento total, verifica el funcionamiento sin conexión.
-- El panel no ofrece control del equipo, cámara, captura de pantalla, ejecución de herramientas ni acceso a archivos del usuario. Aunque el modelo elegido admita visión, esta versión solo le envía texto. No se ha instalado Windows-MCP.
+- La cámara sigue bloqueada. La captura requiere selección manual y Piloto requiere aprobación individual. No se ha instalado Windows-MCP.
 - Guarda audios, capturas, bases de datos y credenciales fuera del repositorio. Las exclusiones de Git son una precaución adicional. No protegen archivos ya registrados.
 - En el repositorio completo se conserva el código de la edición conectada. Ejecutar `ultron.ultron_desktop` o los instaladores del proyecto original puede habilitar otros servicios y permisos. El acceso privado solo ejecuta `ultron_privado.py`.
 

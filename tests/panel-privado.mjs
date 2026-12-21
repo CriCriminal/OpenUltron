@@ -114,3 +114,46 @@ await record('');assert.equal(submitted,1);
 await record('borrador');assert.equal(submitted,1);assert.equal(get('msg').value,'borrador voz local');
 get('sendMode').value='review';await record('');assert.equal(submitted,1);
 console.log('Voz y flujo OK: WAV, envío directo, borrador, revisión y cortes UTF-8.');
+const phrases=[],sources=[];
+get('rate').value='1';get('level').value='100';
+sandbox.AudioContext=class{
+  state='running';currentTime=0;
+  createGain(){return {gain:{},connect(){}};}
+  createBuffer(ch,len,hz){
+    assert.equal(hz,24000);
+    return {copyToChannel(){},duration:len/hz};
+  }
+  createBufferSource(){
+    const node={start(t){this.at=t;},stop(){this.stopped=true;},connect(){}};
+    sources.push(node);return node;
+  }
+};
+sandbox.fetch=async(path,opts)=>{
+  assert.equal(path,'/tts');phrases.push(JSON.parse(opts.body));
+  return {ok:true,arrayBuffer:async()=>new Float32Array(24000).buffer};
+};
+vm.runInContext("const sampleReader=reader(epoch);sampleReader.feed('Hola. Segunda ')",sandbox);
+await new Promise(resolve=>setImmediate(resolve));
+assert.deepEqual(phrases,[{text:'Hola.',speed:1}]);
+const finished=vm.runInContext("sampleReader.finish('frase.')",sandbox);
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(phrases[1].text,'Segunda frase.');
+assert.equal(sources[1].at,1);
+listeners.keydown({key:'Escape'});await finished;
+assert.ok(sources.every(s=>s.stopped));
+console.log('Alex OK: lectura progresiva, velocidad, orden y parada.');
+assert.equal(vm.runInContext("command('Ultrón, abre la calculadora.')",sandbox),'calculadora');
+assert.equal(vm.runInContext("command('abre paint y borra mis archivos')",sandbox),null);
+assert.equal(vm.runInContext("command('no abras la calculadora')",sandbox),null);
+assert.equal(vm.runInContext("command('sube el volumen')",sandbox),'sube el volumen');
+const calls=[];
+sandbox.fetch=async(path,opts)=>{
+  assert.equal(path,'/piloto');
+  calls.push(JSON.parse(opts.body));
+  return {ok:true,json:async()=>({preview:'Abrir Calculadora',ticket:'uno',approved:false})};
+};
+sandbox.confirm=()=>false;
+get('pilot').checked=true;get('msg').value='Abre la calculadora';
+await form.onsubmit({preventDefault(){}});
+assert.deepEqual(calls,[{action:'calculadora'},{ticket:'uno',approve:false}]);
+console.log('Piloto OK: órdenes delimitadas y cancelación explícita.');

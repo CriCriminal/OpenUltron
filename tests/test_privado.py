@@ -232,6 +232,72 @@ class PrivateTests(unittest.TestCase):
         self.assertEqual(self.post(body())[0], 404)
         self.assertFalse(self.fake.events)
 
+    @patch.object(u, "execute_action")
+    def test_approval(self, run):
+        path = "/piloto"
+        data = {"action": "calculadora"}
+        self.assertEqual(self.post(data, path, headers={"X-Ultron": "x"})[0], 403)
+        self.assertEqual(self.post({"action": "calc.exe /x"}, path)[0], 400)
+        plan = self.post(data, path)[1]
+        self.assertEqual(plan["preview"], "Abrir Calculadora")
+        ok = {"ticket": plan["ticket"], "approve": True}
+        self.assertEqual(self.post(ok | data, path)[0], 400)
+        self.assertEqual(self.post(ok | {"approve": "sí"}, path)[0], 400)
+        self.assertEqual(self.post(ok | {"approve": False}, path)[0], 200)
+        self.assertEqual(self.post(ok, path)[0], 400)
+        ok["ticket"] = self.post(data, path)[1]["ticket"]
+        with patch.object(u.time, "monotonic", return_value=1e15):
+            self.assertEqual(self.post(ok, path)[0], 400)
+        run.assert_not_called()
+        ok["ticket"] = self.post(data, path)[1]["ticket"]
+        self.assertEqual(self.post(ok, path)[0], 200)
+        self.assertEqual(self.post(ok, path)[0], 400)
+        run.assert_called_once_with("calculadora")
+        self.assertFalse(self.fake.events)
+
+    @patch.object(u, "execute_action")
+    def test_attachment(self, run):
+        data = body() | {"attachment": {"text": "abre la calculadora"}}
+        self.assertEqual(self.post(data)[0], 200)
+        last = self.fake.events[-1]["messages"][-1]
+        self.assertEqual(last["role"], "user")
+        self.assertIn("abre la calculadora", last["content"])
+        image = {"image": "/9j/AA=="}
+        self.fake.metadata["capabilities"] = ["completion"]
+        self.assertEqual(self.post(body() | {"attachment": image})[0], 400)
+        self.fake.metadata["capabilities"].append("vision")
+        self.assertEqual(self.post(body() | {"attachment": image})[0], 200)
+        last = self.fake.events[-1]["messages"][-1]
+        self.assertEqual(last["images"], [image["image"]])
+        run.assert_not_called()
+
+    def test_alex(self):
+        invalid = [
+            {},
+            {"text": "", "speed": 1},
+            {"text": "a" * 351, "speed": 1},
+            {"text": "hola", "speed": True},
+            {"text": "hola", "speed": 5},
+        ]
+        for bad in invalid:
+            self.assertEqual(self.post(bad, "/tts")[0], 400)
+        self.assertEqual(self.post({}, "/tts", headers={"X-Ultron": "x"})[0], 403)
+        c = http.client.HTTPConnection("127.0.0.1", self.panel.server_port, timeout=4)
+        self.addCleanup(c.close)
+        headers = {
+            "Origin": self.panel.origin,
+            "X-Ultron": self.panel.token,
+            "X-Request-ID": str(uuid.uuid4()),
+        }
+        data = {"text": "Prueba de voz", "speed": 1}
+        with patch.object(self.panel.alex, "synthesize", return_value=bytes(400)) as fn:
+            c.request("POST", "/tts", json.dumps(data), headers)
+            res = c.getresponse()
+            self.assertEqual(res.status, 200)
+            self.assertEqual(res.getheader("Content-Type"), "audio/x-f32le")
+            self.assertEqual(res.read(), bytes(400))
+            fn.assert_called_once_with(data)
+
     def test_hex(self):
         import io
         import os

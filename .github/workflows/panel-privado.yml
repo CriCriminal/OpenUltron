@@ -37,4 +37,4 @@ jobs:
       - run: python -m pip install ruff==0.17.5
       - name: Comprobar formato de los módulos modificados
         run: |
-          ruff format --diff tests/test_desktop_language.py ultron_privado.py src/ultron/ultron_desktop.py src/ultron/server/ultron_brain.py tests/test_es_co_local.py tests/test_privado.py tests/deployment/test_desktop_release_publish.py tests/deployment/test_release_artifact_validation.py tests/deployment/test_desktop_notarization_preflight.py
+          ruff format --diff voz_alex.py tests/test_desktop_language.py ultron_privado.py src/ultron/ultron_desktop.py src/ultron/server/ultron_brain.py tests/test_es_co_local.py tests/test_privado.py tests/deployment/test_desktop_release_publish.py tests/deployment/test_release_artifact_validation.py tests/deployment/test_desktop_notarization_preflight.py
