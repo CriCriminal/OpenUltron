@@ -36,6 +36,8 @@ class FakeOllama(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
+        if self.path == "/api/version":
+            return self.reply({"version": "test"})
         assert self.path == "/api/tags"
         self.reply({"models": [self.server.model]})
 
@@ -143,6 +145,30 @@ class PrivateTests(unittest.TestCase):
         self.assertIn("café", messages[-1]["content"])
         self.assertEqual(messages[-1]["role"], "user")
         self.assertEqual(self.post(body() | {"reference": "x" * 3001})[0], 400)
+
+    def test_exit_requires_session(self):
+        self.assertEqual(self.post({}, "/salir", headers={"X-Ultron": "x"})[0], 403)
+        self.assertEqual(self.post({}, "/salir")[0], 400)
+        with u.PrivateServer() as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.addCleanup(server.shutdown)
+            c = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=4)
+            self.addCleanup(c.close)
+            headers = {
+                "Origin": server.origin,
+                "X-Ultron": server.token,
+                "X-Request-ID": str(uuid.uuid4()),
+            }
+            c.request("POST", "/salir", b"", headers)
+            self.assertEqual(c.getresponse().status, 200)
+            thread.join(2)
+            self.assertFalse(thread.is_alive())
+
+    def test_preserve_running_ollama(self):
+        with patch.object(u.subprocess, "Popen") as run:
+            u.start_ollama()
+            run.assert_not_called()
 
     def test_assets(self):
         self.assertEqual(len(self.panel.files), 6)

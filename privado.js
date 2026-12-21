@@ -250,6 +250,17 @@ async function toggle(){
 el('core').onclick=el('mic').onclick=toggle;
 el('clear').onclick=()=>{cancel();lockMemory();history=[];el('memory').textContent='Sin resumir';msg.value='';chat.replaceChildren();};
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!el('vault').open)cancel();});
+el('quit').onclick=async()=>{
+  if(!confirm('¿Cerrar Ultrón para todas las pestañas? Guarda antes lo que quieras conservar.'))return;
+  cancel();
+  try{
+    const res=await fetch('/salir',{method:'POST',headers:headers(crypto.randomUUID()),
+      credentials:'omit',redirect:'error',cache:'no-store',body:''});
+    if(!res.ok)throw Error();
+    el('clear').click();
+    document.body.textContent='Ultrón está cerrado. Puedes cerrar esta pestaña.';
+  }catch{line('system','No se confirmó el cierre del servidor local.');}
+};
 window.addEventListener('pagehide',()=>el('clear').click());
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&tracks)cancel();});
 

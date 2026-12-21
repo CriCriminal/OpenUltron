@@ -23,6 +23,8 @@ jobs:
       - run: python tests/test_es_co_local.py
       - run: python tests/test_privado.py
       - run: node tests/panel-privado.mjs
+      - if: runner.os == 'Windows'
+        run: ./tests/desktop-shortcut.ps1
   formato:
     runs-on: ubuntu-latest
     steps:

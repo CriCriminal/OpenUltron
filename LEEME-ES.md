@@ -4,7 +4,7 @@ Este panel conserva la esfera WebGL, los anillos y el chat en español de Colomb
 
 ## Preparación inicial
 
-Usa PowerShell en esta carpeta. Necesitas Python 3.12, Ollama y el modelo instalado. La instalación de paquetes y la descarga inicial de modelos requieren conexión. Si ya existe un entorno compatible, reutilízalo. En un equipo con el lanzador de Python:
+Usa PowerShell en esta carpeta. Necesitas Python 3.12 o 3.14, Ollama y el modelo instalado. La instalación de paquetes y la descarga inicial de modelos requieren conexión. Si ya existe un entorno compatible, reutilízalo. En un equipo con el lanzador de Python:
 
 ```powershell
 py -3.12 -m venv .venv
@@ -14,9 +14,18 @@ ollama list
 
 Si usas uv, también puedes crear el entorno con `uv venv --python 3.12` e instalar httpx con `uv pip install --python .venv/Scripts/python.exe httpx==0.28.1`. No hace falta instalar Node ni compilar el frontend. Si ya tienes un modelo compatible, no necesitas descargar otro. Para probar `gemma4:12b-it-qat`, selecciónalo en la lista y comienza con 32K. El panel envía `think: false` en el chat y la compactación para esta etiqueta.
 
+## Acceso desde el escritorio
+
+Una vez preparado el entorno, haz doble clic en **Crear acceso Ultron.cmd**. Crea **Ultrón** en tu escritorio de Windows sin permisos de administrador ni inicio automático. Si mueves la carpeta, elimina el acceso anterior y créalo otra vez.
+
+- Abre **Ultrón** sin OpenCode, GitHub, terminal ni conexión a internet. Conserva la carpeta, Python, el entorno virtual, un navegador y Ollama con los modelos locales. Hex solo se necesita para dictar con ese motor.
+- El lanzador reutiliza el servidor de Ultrón o abre uno en un puerto local temporal. Cada pestaña tiene su propio chat. El archivo `%LOCALAPPDATA%\UltronPrivado\panel.lock` registra el puerto, sin credenciales ni conversación.
+- Si Ollama no responde, intenta iniciar `%LOCALAPPDATA%\Programs\Ollama\ollama.exe serve` en el puerto local 11434, con la nube desactivada para ese proceso. Si está instalado en otra carpeta, inicia Ollama manualmente y pulsa ↻. No descarga modelos.
+- **Salir** detiene el servidor de Ultrón para todas las pestañas. Guarda primero las conversaciones que necesites. Cerrar una pestaña deja el servidor disponible. Ollama queda independiente y Hex sigue intacto.
+
 ## Uso
 
-1. Inicia Ollama en tu equipo y abre **Start Ultron.cmd**. El panel se abre en el navegador. Mantén la consola abierta y usa Ctrl+C para cerrar el servidor.
+1. Abre **Ultrón** en el escritorio. Para diagnóstico puedes usar **Start Ultron.cmd** con consola.
 2. Elige un modelo de chat local y su contexto. «Actualizar» vuelve a buscar modelos ya instalados en Ollama. «Cargar» permite precalentarlo durante cinco minutos de inactividad sin enviar la conversación. También puedes escribir directamente. Se admiten modelos GGUF locales con capacidad de generación y al menos 8K de contexto. Se excluyen modelos remotos y TranslateGemma, reservado para Hex. El panel no descarga pesos. El tamaño en disco no indica la VRAM necesaria. MiMo se ofrece primero a 64K si está instalado. Reduce el contexto si falta memoria y comprueba el uso de GPU con `ollama ps`.
 3. Escribe o dicta con Hex en el campo de texto y revisa el mensaje antes de enviarlo. La esfera permite hablar directamente con Hex. Las respuestas aparecen por fragmentos y solo pasan al contexto cuando terminan.
 4. Pulsa Esc o Detener para cancelar la consulta. El servidor interrumpe el flujo HTTP específico hacia Ollama. Ollama decide cuándo liberar la carga. No se detienen otros modelos ni se cierra el servicio.

@@ -8,7 +8,10 @@ import re
 import secrets
 import select
 import sqlite3
+import subprocess
+import sys
 import threading
+import time
 import wave
 import webbrowser
 from contextlib import closing
@@ -17,7 +20,7 @@ from pathlib import Path
 
 import httpx
 
-ROUTES = ("/chat", "/voz", "/cancel", "/modelos", "/cargar", "/memoria")
+ROUTES = ("/chat", "/voz", "/cancel", "/modelos", "/cargar", "/memoria", "/salir")
 ROOT = Path(__file__).resolve().parent
 OLLAMA = "http://127.0.0.1:11434"
 DEFAULT_MODEL = "mimo-v2.6:9b-q4_K_M"
@@ -458,6 +461,12 @@ class Panel(BaseHTTPRequestHandler):
             or self.path not in ROUTES
         ):
             return self.send(403)
+        if self.path == "/salir":
+            if self.headers.get("Content-Length") != "0":
+                return self.send(400)
+            self.send(200)
+            self.server.shutdown()
+            return
         if self.path == "/cancel":
             event = self.server.running.get(rid)
             if event:
@@ -502,13 +511,109 @@ class Panel(BaseHTTPRequestHandler):
         self.send(200, data=json.dumps(result, ensure_ascii=False))
 
 
-if __name__ == "__main__":
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+def start_ollama():
+    """En Windows, inicia solo el servidor local si la instalación es estándar."""
+    with httpx.Client(trust_env=False, follow_redirects=False, timeout=1) as client:
+        try:
+            client.get(OLLAMA + "/api/version")
+            return
+        except httpx.ConnectError:
+            pass
+        except httpx.HTTPError:
+            return
+        exe = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Ollama" / "ollama.exe"
+        if not exe.is_file():
+            return
+        env = dict(os.environ, OLLAMA_HOST="127.0.0.1:11434", OLLAMA_NO_CLOUD="1")
+        try:
+            child = subprocess.Popen(
+                [str(exe), "serve"],
+                cwd=exe.parent,
+                env=env,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            return
+        for _ in range(40):
+            if child.poll() is not None:
+                return
+            try:
+                client.get(OLLAMA + "/api/version")
+                return
+            except httpx.ConnectError:
+                time.sleep(0.25)
+            except httpx.HTTPError:
+                return
+
+
+def show_panel(origin):
+    if sys.stdout:
+        print("Ultrón privado", origin, "  |  Ctrl+C para cerrar")
+    if not webbrowser.open(origin) and os.name == "nt":
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(0, origin, "Abre Ultrón en el navegador", 64)
+
+
+def serve(handle=None):
     with PrivateServer() as server:
-        print("Ultrón privado", server.origin, "  |  Ctrl+C para cerrar")
-        webbrowser.open(server.origin)
+        if handle:
+            handle.seek(1)
+            handle.write(str(server.server_port).encode())
+            handle.truncate()
+            handle.flush()
+            start_ollama()
+        show_panel(server.origin)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+
+
+def launch():
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    if os.name != "nt":
+        return serve()
+    import msvcrt
+
+    folder = memory_path().parent
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "panel.lock"
+    path.touch(exist_ok=True)
+    with path.open("r+b", buffering=0) as handle:
+        for _ in range(50):
+            handle.seek(0)
+            try:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                handle.seek(1)
+                port = handle.read(6)
+                if port.isdigit() and 1024 <= int(port) <= 65535:
+                    origin = f"http://127.0.0.1:{int(port)}"
+                    try:
+                        res = httpx.get(origin, trust_env=False, timeout=0.5)
+                        if res.status_code == 200 and 'id="panel"' in res.text:
+                            return show_panel(origin)
+                    except httpx.HTTPError:
+                        pass
+                time.sleep(0.2)
+            else:
+                return serve(handle)
+        raise RuntimeError("No se pudo abrir el panel existente")
+
+
+if __name__ == "__main__":
+    try:
+        launch()
+    except Exception:
+        if sys.stderr:
+            raise
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(
+            0, "Revisa Start Ultron.cmd para ver el error.", "Ultrón", 16
+        )
