@@ -58,7 +58,7 @@ Durante el uso del panel, Whisper requiere pesos locales. Pulsa la esfera para i
 
 ## Voz de Alex en CPU
 
-En **Ajustar voz** elige **Alex · Kokoro FP32** y pulsa **Probar voz**. Activa la lectura con **Voz apagada**. La velocidad inicial es 1,00 y no hay filtros ni cambio de tono. Se reproduce por frases. Pulsa **Alex activo** para silenciar la voz o **Esc** para detener también la respuesta. La síntesis de una frase en curso puede terminar en CPU después de silenciarla.
+En **Ajustar voz** elige **Alex · Kokoro FP32** y pulsa **Probar voz**. Alex está activo al iniciar y lee las respuestas de chat y los avisos del Piloto. Para evitar que se oiga información privada, pulsa **Alex activo** antes de consultar datos sensibles. Pulsa **Voz apagada** para reactivar la lectura. El panel recuerda el silencio entre inicios mediante un archivo vacío en `%LOCALAPPDATA%\UltronPrivado\voz.silencio`. La velocidad inicial es 1,00 y no hay filtros ni cambio de tono. Se reproduce por frases. Pulsa **Alex activo** para silenciar la voz o **Esc** para detener también la respuesta. La síntesis de una frase en curso puede terminar en CPU después de silenciarla.
 
 Se reutiliza el entorno existente `%USERPROFILE%\KokoroVoz\.venv\Scripts\python.exe` con kokoro-onnx, NumPy, eSpeak y ONNX Runtime CPU. Coloca `kokoro-v1.0.onnx` (FP32) y `voices-v1.0.bin` en `%USERPROFILE%\KokoroVoz` o sus subcarpetas models, model o assets. No hay descargas automáticas. Un proceso auxiliar recibe frases mediante tuberías y entrega audio mono de 24 kHz a la pestaña. Se inicia al usar la voz y se cierra con el servidor. No se abre otro puerto. Si falla, el chat sigue disponible.
 

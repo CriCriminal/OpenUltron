@@ -30,6 +30,7 @@ ROUTES = (
     "/memoria",
     "/salir",
     "/tts",
+    "/silencio",
     "/piloto",
     "/aplicaciones",
 )
@@ -726,6 +727,8 @@ class Panel(BaseHTTPRequestHandler):
         kind, body = self.server.files[self.path]
         if self.path == "/":
             body = body.replace("__SESSION__", self.server.token)
+            muted = memory_path().with_name("voz.silencio").exists()
+            body = body.replace("__MUTED__", "yes" if muted else "no")
         self.send(200, kind, body)
 
     async def monitor(self, data, stopped):
@@ -774,6 +777,19 @@ class Panel(BaseHTTPRequestHandler):
             return self.send(408)
         if len(data) != int(size):
             return self.send(400)
+        if self.path == "/silencio":
+            if data not in (b"true", b"false"):
+                return self.send(400)
+            try:
+                marker = memory_path().with_name("voz.silencio")
+                if data == b"true":
+                    marker.parent.mkdir(parents=True, exist_ok=True)
+                    marker.touch()
+                else:
+                    marker.unlink(missing_ok=True)
+            except OSError:
+                return self.send(503)
+            return self.send(200)
         if self.path == "/tts":
             try:
                 pcm = self.server.alex.synthesize(json.loads(data))

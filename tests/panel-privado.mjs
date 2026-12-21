@@ -41,6 +41,8 @@ const sandbox={document,window,fetch,TextEncoder,TextDecoder,crypto:webcrypto,at
 vm.runInNewContext(source.replace(/^import .*;$/gm,''),sandbox);
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(get('model').value,'mimo-v2.6:9b-q4_K_M');
+assert.equal(get('voice').textContent,'Alex activo');
+vm.runInContext('speak=false;voiceLabel()',sandbox);
 function ask(){get('msg').value='hola';return form.onsubmit({preventDefault(){}});}
 for(let i=0;i<7;i++)await ask();
 const sent=JSON.parse(requests.at(-1).options.body);
@@ -183,3 +185,27 @@ await form.onsubmit({preventDefault(){}});
 get('msg').value='Abre Poy';await form.onsubmit({preventDefault(){}});
 assert.deepEqual(events,['/aplicaciones','/voz','/voz','/piloto']);
 console.log('Catálogo local y segunda transcripción OK.');
+const spoken=[],preferences=[];
+sandbox.fetch=async(path,opts)=>{
+  if(path==='/silencio'){preferences.push(opts.body);return {ok:true};}
+  if(path==='/piloto')return {ok:true,json:async()=>({executed:'Abrir Foxmail'})};
+  if(path==='/chat')return {ok:true,json:async()=>({text:'Hola, Cris.'})};
+  assert.equal(path,'/tts');spoken.push(JSON.parse(opts.body).text);
+  return {ok:true,arrayBuffer:async()=>new Float32Array(24000).buffer};
+};
+get('voice').onclick();
+await vm.runInContext('preference',sandbox);
+get('msg').value='Abre Fox Mail';
+const openingApp=form.onsubmit({preventDefault(){}});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(spoken[0],'Abriendo Foxmail.');
+sources.at(-1).onended();await openingApp;
+const chatVoice=ask();
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(spoken[1],'Hola, Cris.');
+sources.at(-1).onended();await chatVoice;
+get('voice').onclick();
+await vm.runInContext('preference',sandbox);
+assert.deepEqual(preferences,['false','true']);
+await ask();assert.equal(spoken.length,2);
+console.log('Voz inicial, lectura del Piloto y del chat y silencio OK.');

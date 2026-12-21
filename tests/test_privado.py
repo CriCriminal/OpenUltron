@@ -174,6 +174,23 @@ class PrivateTests(unittest.TestCase):
             u.start_ollama()
             run.assert_not_called()
 
+    def test_mute_preference(self):
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "memoria.sqlite3"
+            with patch.object(u, "memory_path", return_value=path):
+                api = "/silencio"
+                marker = path.with_name("voz.silencio")
+                self.assertEqual(self.post(True, api, headers={"X-Ultron": "x"})[0], 403)
+                self.assertEqual(self.post("true", api)[0], 400)
+                self.assertFalse(marker.exists())
+                self.assertEqual(self.post(True, api)[0], 200)
+                self.assertEqual(marker.read_bytes(), b"")
+                self.assertEqual(self.post(False, api)[0], 200)
+                self.assertFalse(marker.exists())
+                self.assertFalse(path.exists())
+
     def test_assets(self):
         self.assertEqual(len(self.panel.files), 6)
         self.assertIn("jv-rings", self.panel.files["/"][1])

@@ -2,7 +2,8 @@ import {NeuralOrb} from './neuralOrb.js';
 import {OrbParams} from './orbStates.js';
 import {drawSphere,makeMesh,fire} from './neuralSphere.js';
 const el=id=>document.getElementById(id), msg=el('msg'), chat=el('chat');
-let phase='idle', history=[], recorder, tracks, timer, epoch=0, request, speak=false;
+let phase='idle', history=[], recorder, tracks, timer, epoch=0, request;
+let speak=el('voice').dataset?.muted!=='yes';
 let since=0, last=0, volume=0, analyser, audio;
 const canvas=document.querySelector('canvas'), orb=NeuralOrb.create(canvas), params=new OrbParams();
 const g=orb?null:canvas.getContext('2d'), mesh=orb?null:makeMesh();
@@ -164,11 +165,47 @@ function setVolume(){
 el('level').oninput=setVolume;
 el('rate').oninput=()=>{el('pace').textContent=speed().toFixed(2)+'×';};
 function prepareAudio(){
-  if(!output){
+  if(!output||output.state==='closed'){
     output=new AudioContext();
     gain=output.createGain();gain.connect(output.destination);setVolume();
   }
-  if(output.state==='suspended')output.resume().catch(()=>{});
+  if(output.state!=='running')output.resume().catch(()=>{});
+}
+function primeVoice(){
+  if(!speak||windowsVoice())return;
+  try{prepareAudio();}
+  catch{line('system','No se pudo iniciar el audio del navegador. El chat seguirá disponible.');}
+}
+function voiceLabel(){
+  const button=el('voice');
+  button.textContent=speak?(windowsVoice()?'Voz Windows':'Alex activo'):'Voz apagada';
+  button.title=speak?'Silenciar respuestas':'Activar respuestas habladas';
+  button.setAttribute?.('aria-pressed',String(speak));
+}
+voiceLabel();
+let preference=Promise.resolve();
+function rememberMute(){
+  const body=JSON.stringify(!speak);
+  preference=preference.then(async()=>{
+    const res=await fetch('/silencio',{method:'POST',headers:headers(crypto.randomUUID()),
+      credentials:'omit',redirect:'error',cache:'no-store',keepalive:true,body});
+    if(!res.ok)throw Error();
+  }).catch(()=>line('system','No pude guardar la preferencia de voz para el próximo inicio.'));
+}
+async function sayNotice(text,id){
+  if(!speak||id!==epoch)return false;
+  if(windowsVoice())return readWindows(text,id);
+  state('speaking','Preparando a Alex');
+  try{await reader(id).finish(text);}
+  catch{line('system','Revisa el audio del navegador en Ajustar voz.');}
+  return false;
+}
+async function notice(message){
+  line('system',message);
+  if(!speak)return;
+  const id=++epoch;
+  const reading=await sayNotice(message,id);
+  if(id===epoch&&!reading)state('idle','En espera');
 }
 function stopReading(){
   const part=playback;
@@ -194,10 +231,12 @@ function reader(id){
       const res=await fetch('/tts',{method:'POST',headers:headers(crypto.randomUUID()),
         credentials:'omit',redirect:'error',cache:'no-store',signal:part.controller.signal,
         body:JSON.stringify({text,speed:speed()})});
-      if(!res.ok)throw Error();
+      if(!res.ok)throw Error('tts');
       const data=new Float32Array(await res.arrayBuffer());
       if(!active())return;
-      if(!data.length||output.state!=='running')throw Error();
+      if(!data.length)throw Error('tts');
+      if(output.state!=='running')throw Error('blocked');
+      if(!gain.gain.value)throw Error('muted');
       const buffer=output.createBuffer(1,data.length,24000);
       buffer.copyToChannel(data,0);
       const source=output.createBufferSource();
@@ -209,13 +248,16 @@ function reader(id){
       };
       const start=Math.max(output.currentTime,part.when);
       source.start(start);part.when=start+buffer.duration;
-      state('speaking','Alex · hablando');
-    }).catch(()=>{
+      voiceLabel();state('speaking','Alex · hablando');
+    }).catch(err=>{
       if(!active())return;
       stopReading();
-      speak=false;el('voice').textContent='Voz apagada';
+      voiceLabel();
       state('thinking','Voz no disponible');
-      line('system','No se pudo reproducir Alex. Revisa KokoroVoz, el modelo FP32 y los permisos de audio.');
+      const reason={blocked:'El navegador suspendió el audio. Pulsa Ajustar voz y Probar voz.',
+        muted:'El volumen está en cero. Súbelo en Ajustar voz.',
+        tts:'No se recibió audio de Alex. Revisa KokoroVoz y el modelo FP32.'};
+      line('system',reason[err.message]||'No se pudo reproducir Alex. Prueba de nuevo en Ajustar voz.');
     });
   }
   function feed(chunk,final=false){
@@ -243,7 +285,7 @@ function reader(id){
 el('sound').onclick=()=>el('soundBox').showModal();
 el('closeSound').onclick=()=>el('soundBox').close();
 el('reader').onchange=()=>{
-  speak=false;el('voice').textContent='Voz apagada';stopReading();
+  stopReading();voiceLabel();
   window.speechSynthesis?.cancel();
 };
 el('testVoice').onclick=async()=>{
@@ -269,7 +311,7 @@ el('voice').onclick=()=>{
   if(speak&&windowsVoice()&&!voice()){
     speak=false;line('system','No hay voz local de Windows en español.');
   }
-  if(speak&&!windowsVoice())prepareAudio();
+  primeVoice();
   if(!speak){
     stopReading();
     if(phase==='speaking'){
@@ -277,7 +319,7 @@ el('voice').onclick=()=>{
       else if(windowsVoice())cancel();
     }
   }
-  el('voice').textContent=speak?(windowsVoice()?'Voz Windows':'Alex activo'):'Voz apagada';
+  voiceLabel();rememberMute();
 };
 window.speechSynthesis?.getVoices();
 let attachment=null;
@@ -337,9 +379,9 @@ function command(text){
 async function pilot(action){
   if(phase!=='idle'||!el('pilot').checked)return;
   if(action.unclear){
-    line('system','No reconocí una operación única con dos enteros. Prueba «Abre la calculadora y suma 55 más 100».');
-    return;
+    return notice('No reconocí una operación única con dos enteros. Prueba «Abre la calculadora y suma 55 más 100».');
   }
+  primeVoice();
   const id=++epoch;let windowsReading=false;
   state('thinking','Piloto · ejecutando en Windows');
   try{
@@ -350,15 +392,16 @@ async function pilot(action){
       const answer=result.expression+' = '+result.result;
       line('system',result.verified?'Verificado en Calculadora · '+answer:
         'Resultado local · '+answer+'. No pude verificar la pantalla. Deja una sola Calculadora abierta en modo Estándar.');
-      if(speak){
-        const phrase='El resultado es '+result.result+'.';
-        if(windowsVoice()){
-          windowsReading=readWindows(phrase,id);
-        }else await reader(id).finish(phrase);
-      }
-    }else line('system','Solicitud enviada a Windows · '+result.executed);
+      windowsReading=await sayNotice('El resultado es '+result.result+'.',id);
+    }else{
+      line('system','Solicitud enviada a Windows · '+result.executed);
+      windowsReading=await sayNotice(result.executed.replace(/^Abrir /,'Abriendo ')+'.',id);
+    }
   }catch{
-    if(id===epoch)line('system','No se confirmó la acción. Revisa Windows antes de repetirla.');
+    if(id===epoch){
+      const message='No se confirmó la acción. Revisa Windows antes de repetirla.';
+      line('system',message);windowsReading=await sayNotice(message,id);
+    }
   }finally{if(id===epoch&&!windowsReading)state('idle','En espera');}
 }
 let installedApps=[],appScan=Promise.resolve();
@@ -473,6 +516,7 @@ el('screen').onclick=async()=>{
 };
 document.querySelector('form').onsubmit=async e=>{
   e.preventDefault();const text=msg.value.trim();if(!text||phase!=='idle')return;
+  primeVoice();
   const canAct=!attachment&&!attached;
   if(canAct&&opening(text)&&el('pilot').checked){
     const stamp=epoch;
@@ -481,10 +525,10 @@ document.querySelector('form').onsubmit=async e=>{
   }
   const action=el('pilot').checked&&canAct&&pickCommand(text);
   if(!action&&canAct&&opening(text)){
-    line('system',el('pilot').checked?
+    msg.value='';
+    return notice(el('pilot').checked?
       'No identifiqué «'+opening(text)+'». Repite el nombre o selecciona la aplicación en Piloto.':
       'Activa Piloto en Privacidad para abrir aplicaciones.');
-    msg.value='';return;
   }
   if(action){msg.value='';line('user',text);return pilot(action);}
   if(!el('model').value){line('system','Elige un modelo local antes de enviar.');return;}
@@ -494,7 +538,9 @@ document.querySelector('form').onsubmit=async e=>{
   let live,spoken;
   const turns=[...history,{role:'user',content:text}];
   try{
-    if(speak&&!windowsVoice())spoken=reader(id);
+    if(speak&&!windowsVoice()){
+      try{spoken=reader(id);}catch{line('system','Audio no disponible. Continúo por texto.');}
+    }
     const reply=await local('/chat',JSON.stringify({messages:turns,reference,attachment:fileData,model:el('model').value,ctx:Number(el('ctx').value)}),chunk=>{
       if(id!==epoch)return;
       if(!live){live=line('assistant','');el('status').textContent='Respondiendo';}
@@ -542,6 +588,7 @@ async function wav(blob){
   return new Blob([bytes],{type:'audio/wav'});
 }
 async function toggle(){
+  primeVoice();
   if(phase==='listening'){recorder.userFinished=true;recorder.stop();release();state('thinking','Transcribiendo');return;}
   if(phase!=='idle'){cancel();return;}
   const useHex=el('engine').value==='hex';
