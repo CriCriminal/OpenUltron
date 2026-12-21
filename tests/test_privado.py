@@ -180,6 +180,13 @@ class PrivateTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "memoria.sqlite3"
             with patch.object(u, "memory_path", return_value=path):
+                self.assertEqual(u.pause_ms(), "1000")
+                for ms in (500, 600, 1000, 1800, 4000):
+                    self.assertEqual(self.post(ms, "/pausa")[0], 200)
+                    self.assertEqual(u.pause_ms(), str(ms))
+                for bad in (400, 550, 4100, "1000", False):
+                    self.assertEqual(self.post(bad, "/pausa")[0], 400)
+                self.assertEqual(u.pause_ms(), "4000")
                 api = "/silencio"
                 marker = path.with_name("voz.silencio")
                 self.assertEqual(

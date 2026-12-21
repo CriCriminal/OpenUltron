@@ -31,6 +31,7 @@ ROUTES = (
     "/salir",
     "/tts",
     "/silencio",
+    "/pausa",
     "/piloto",
     "/aplicaciones",
 )
@@ -181,6 +182,17 @@ async def generate(client, model, ctx, messages, limit, emit=None):
 def memory_path():
     root = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local" / "share")
     return root / "UltronPrivado" / "memoria.sqlite3"
+
+
+PAUSES = {str(ms).encode() for ms in range(500, 4001, 100)}
+
+
+def pause_ms():
+    try:
+        value = memory_path().with_name("pausa.ms").read_bytes()
+    except OSError:
+        return "1000"
+    return value.decode() if value in PAUSES else "1000"
 
 
 def vault(data):
@@ -727,6 +739,7 @@ class Panel(BaseHTTPRequestHandler):
         kind, body = self.server.files[self.path]
         if self.path == "/":
             body = body.replace("__SESSION__", self.server.token)
+            body = body.replace("__DELAY__", pause_ms())
             muted = memory_path().with_name("voz.silencio").exists()
             body = body.replace("__MUTED__", "yes" if muted else "no")
         self.send(200, kind, body)
@@ -777,6 +790,16 @@ class Panel(BaseHTTPRequestHandler):
             return self.send(408)
         if len(data) != int(size):
             return self.send(400)
+        if self.path == "/pausa":
+            if data not in PAUSES:
+                return self.send(400)
+            try:
+                target = memory_path().with_name("pausa.ms")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            except OSError:
+                return self.send(503)
+            return self.send(200)
         if self.path == "/silencio":
             if data not in (b"true", b"false"):
                 return self.send(400)

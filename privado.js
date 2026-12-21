@@ -186,10 +186,18 @@ function voiceLabel(){
 }
 voiceLabel();
 let preference=Promise.resolve();
-function rememberMute(){
-  const body=JSON.stringify(!speak);
+const delay=el('delay');
+function delayText(){
+  return String((Number(delay.value)||1000)/1000).replace('.',',')+' s';
+}
+delay.oninput=()=>{el('delayLabel').textContent=delayText();};
+delay.oninput();
+delay.onchange=()=>{delay.oninput();saveVoiceSetting('/pausa',Number(delay.value));};
+function rememberMute(){saveVoiceSetting('/silencio',!speak);}
+function saveVoiceSetting(path,value){
+  const body=JSON.stringify(value);
   preference=preference.then(async()=>{
-    const res=await fetch('/silencio',{method:'POST',headers:headers(crypto.randomUUID()),
+    const res=await fetch(path,{method:'POST',headers:headers(crypto.randomUUID()),
       credentials:'omit',redirect:'error',cache:'no-store',keepalive:true,body});
     if(!res.ok)throw Error();
   }).catch(()=>line('system','No pude guardar la preferencia de voz para el próximo inicio.'));
@@ -663,13 +671,13 @@ async function toggle(){
           el('status').textContent='Micrófono abierto · habla para comprobar la señal';
           return;
         }
-        state('listening',direct?'Escuchando · envío tras 3,5 s de silencio':'Escuchando · revisión tras 3,5 s de silencio');
+        state('listening','Escuchando · '+(direct?'envío':'revisión')+' tras '+delayText()+' de silencio');
       }
       if(rms>=0.006){
         if(++frames>=3||lastVoice!==null)lastVoice=now;
       }else{
         frames=0;
-        if(lastVoice!==null&&now-lastVoice>=3500){
+        if(lastVoice!==null&&now-lastVoice>=(Number(delay.value)||1000)){
           capture.userFinished=true;
           finish();
         }

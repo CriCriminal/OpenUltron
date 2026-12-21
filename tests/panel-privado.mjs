@@ -133,7 +133,7 @@ await get('mic').onclick();tick(200,0);
 assert.doesNotMatch(get('status').textContent,/Escuchando/);
 tick(40,.02);tick(40,.02);tick(40,.02);
 assert.match(get('status').textContent,/Escuchando/);
-assert.equal(get('device').textContent,'P40i');tick(3000,0);tick(40,.02);tick(3499,0);
+assert.equal(get('device').textContent,'P40i');tick(800,0);tick(40,.02);tick(999,0);
 assert.equal(submitted,1);tick(1,0);await sandbox.done;
 assert.equal(submitted,2);
 get('msg').value='';await get('mic').onclick();tick(12000,0);
@@ -141,6 +141,15 @@ assert.equal(submitted,2);assert.equal(sandbox.tick,null);assert.equal(get('msg'
 await get('mic').onclick();tick(40,.02);vm.runInContext('cancel()',sandbox);
 assert.equal(sandbox.tick,null);assert.equal(submitted,2);
 console.log('Inicio de captura, pausa, reanudación, silencio y cancelación OK.');
+const originalFetch=sandbox.fetch;
+sandbox.fetch=async(path,opts)=>{
+  assert.equal(path,'/pausa');assert.equal(opts.body,'600');return {ok:true};
+};
+get('delay').value='600';get('delay').onchange();await vm.runInContext('preference',sandbox);
+assert.equal(get('delayLabel').textContent,'0,6 s');
+sandbox.fetch=originalFetch;
+await get('mic').onclick();tick(40,.02);tick(40,.02);tick(40,.02);
+tick(599,0);assert.equal(submitted,2);tick(1,0);await sandbox.done;assert.equal(submitted,3);
 const phrases=[],sources=[];
 get('rate').value='1';get('level').value='100';
 sandbox.AudioContext=class{
