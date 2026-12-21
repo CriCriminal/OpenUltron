@@ -43,7 +43,7 @@ El navegador cifra el conjunto con AES-GCM de 256 bits y deriva la clave mediant
 
 ## Dictado opcional con la esfera
 
-En Windows, abre Hex con Nemotron 3.5 ASR ya instalado. En **Sistema** elige **Hex · ES** y **Enviar**. Pulsa **Hablar** o la esfera, permite el micrófono y pulsa de nuevo para enviar. Si se agotan los 30 segundos, hay un borrador o adjuntaste un recuerdo, revisa el texto antes de enviarlo. Elige **Revisar** para editar siempre. Esc cancela. Activa la voz local para oír las respuestas completas.
+En Windows, abre Hex con Nemotron 3.5 ASR ya instalado. En **Sistema** elige **Hex · ES** y **Enviar**. Pulsa **Hablar** o la esfera, permite el micrófono y espera «Escuchando». Tras detectar actividad de voz por nivel de audio, el panel termina con 3,5 segundos de silencio. Puedes terminar antes con otra pulsación. El ruido ambiente puede afectar la detección. Si pasan 12 segundos sin actividad, se cancela. Si se agotan los 30 segundos, hay un borrador o adjuntaste un recuerdo, revisa el texto antes de enviarlo. Elige **Revisar** para editar siempre. Esc cancela. Activa la voz local para oír las respuestas completas.
 
 El navegador convierte el audio a WAV mono a 16 kHz en memoria. El servidor comprueba el puerto y PID de Hex mediante Windows y lee su credencial de `%APPDATA%\hex\local-api.json` para llamar a la API local v2. Solo usa la transcripción en español, sin automatizar teclas, pegar texto ni aplicar las transformaciones de Hex. Si la API no está disponible, revisa Hex. No se cambia de motor automáticamente. El panel no guarda audio en disco. Las consultas de voz siguen las mismas reglas de memoria que las escritas.
 
@@ -54,11 +54,11 @@ Whisper es una alternativa opcional. Solo si seleccionas ese motor, instala Whis
 .\.venv\Scripts\python.exe -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"
 ```
 
-Durante el uso del panel, Whisper requiere pesos locales. Pulsa la esfera para iniciar y terminar el dictado, con un límite de 30 segundos. Esc descarta la captura. Una transcripción ya enviada a Whisper puede seguir procesándose en CPU aunque se descarte el resultado. Para usar el lector de Windows se requiere una voz española que el navegador identifique como local.
+Durante el uso del panel, Whisper requiere pesos locales. Pulsa la esfera para iniciar el dictado, con un límite de 30 segundos. Esc descarta la captura. Una transcripción ya enviada a Whisper puede seguir procesándose en CPU aunque se descarte el resultado. Para usar el lector de Windows se requiere una voz española que el navegador identifique como local.
 
 ## Voz de Alex en CPU
 
-En **Ajustar voz** elige **Alex · Kokoro FP32** y pulsa **Probar voz**. Alex está activo al iniciar y lee las respuestas de chat y los avisos del Piloto. Para evitar que se oiga información privada, pulsa **Alex activo** antes de consultar datos sensibles. Pulsa **Voz apagada** para reactivar la lectura. El panel recuerda el silencio entre inicios mediante un archivo vacío en `%LOCALAPPDATA%\UltronPrivado\voz.silencio`. La velocidad inicial es 1,00 y no hay filtros ni cambio de tono. Se reproduce por frases. Pulsa **Alex activo** para silenciar la voz o **Esc** para detener también la respuesta. La síntesis de una frase en curso puede terminar en CPU después de silenciarla.
+En **Ajustar voz** elige **Alex · Kokoro FP32** y pulsa **Probar voz**. Alex está activo al iniciar y lee las respuestas de chat y los avisos del Piloto. Para evitar que se oiga información privada, pulsa **ULTRON ACTIVO** antes de consultar datos sensibles. Pulsa **Voz apagada** para reactivar la lectura. El panel recuerda el silencio entre inicios mediante un archivo vacío en `%LOCALAPPDATA%\UltronPrivado\voz.silencio`. La velocidad inicial es 1,00 y no hay filtros ni cambio de tono. Se reproduce por frases. Pulsa **ULTRON ACTIVO** para silenciar la voz o **Esc** para detener también la respuesta. La síntesis de una frase en curso puede terminar en CPU después de silenciarla.
 
 Se reutiliza el entorno existente `%USERPROFILE%\KokoroVoz\.venv\Scripts\python.exe` con kokoro-onnx, NumPy, eSpeak y ONNX Runtime CPU. Coloca `kokoro-v1.0.onnx` (FP32) y `voices-v1.0.bin` en `%USERPROFILE%\KokoroVoz` o sus subcarpetas models, model o assets. No hay descargas automáticas. Un proceso auxiliar recibe frases mediante tuberías y entrega audio mono de 24 kHz a la pestaña. Se inicia al usar la voz y se cierra con el servidor. No se abre otro puerto. Si falla, el chat sigue disponible.
 

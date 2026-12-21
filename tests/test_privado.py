@@ -182,7 +182,9 @@ class PrivateTests(unittest.TestCase):
             with patch.object(u, "memory_path", return_value=path):
                 api = "/silencio"
                 marker = path.with_name("voz.silencio")
-                self.assertEqual(self.post(True, api, headers={"X-Ultron": "x"})[0], 403)
+                self.assertEqual(
+                    self.post(True, api, headers={"X-Ultron": "x"})[0], 403
+                )
                 self.assertEqual(self.post("true", api)[0], 400)
                 self.assertFalse(marker.exists())
                 self.assertEqual(self.post(True, api)[0], 200)

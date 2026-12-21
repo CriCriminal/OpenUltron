@@ -2,7 +2,7 @@ import {NeuralOrb} from './neuralOrb.js';
 import {OrbParams} from './orbStates.js';
 import {drawSphere,makeMesh,fire} from './neuralSphere.js';
 const el=id=>document.getElementById(id), msg=el('msg'), chat=el('chat');
-let phase='idle', history=[], recorder, tracks, timer, epoch=0, request;
+let phase='idle', history=[], recorder, tracks, timer, meter, epoch=0, request;
 let speak=el('voice').dataset?.muted!=='yes';
 let since=0, last=0, volume=0, analyser, audio;
 const canvas=document.querySelector('canvas'), orb=NeuralOrb.create(canvas), params=new OrbParams();
@@ -17,7 +17,9 @@ function state(next,label){
   phase=next; since=performance.now(); el('panel').className='jv jv-'+next;
   el('status').textContent=label;
   el('mic').textContent=next==='idle'?'Hablar':next==='listening'?'Terminar':'Detener';
-  el('device').textContent=next==='listening'?'Activo':'Apagado';
+  const device=el('device');
+  device.textContent=next==='listening'?(tracks?.getAudioTracks()[0]?.label||'Activo'):'Apagado';
+  device.title=next==='listening'?device.textContent:'';
   if(mesh) fire(mesh,8,6);
 }
 const bins=new Uint8Array(128);
@@ -78,7 +80,7 @@ async function local(path,body,onDelta,extra={}){
   }finally{if(request===job)request=null;}
 }
 function release(){
-  clearTimeout(timer);tracks?.getTracks().forEach(t=>t.stop());tracks=null;
+  clearInterval(meter);clearTimeout(timer);tracks?.getTracks().forEach(t=>t.stop());tracks=null;
   analyser=null;audio?.close();audio=null;
 }
 function cancel(){
@@ -178,7 +180,7 @@ function primeVoice(){
 }
 function voiceLabel(){
   const button=el('voice');
-  button.textContent=speak?(windowsVoice()?'Voz Windows':'Alex activo'):'Voz apagada';
+  button.textContent=speak?'ULTRON ACTIVO':'Voz apagada';
   button.title=speak?'Silenciar respuestas':'Activar respuestas habladas';
   button.setAttribute?.('aria-pressed',String(speak));
 }
@@ -195,7 +197,7 @@ function rememberMute(){
 async function sayNotice(text,id){
   if(!speak||id!==epoch)return false;
   if(windowsVoice())return readWindows(text,id);
-  state('speaking','Preparando a Alex');
+  state('speaking','Preparando la voz de Ultrón');
   try{await reader(id).finish(text);}
   catch{line('system','Revisa el audio del navegador en Ajustar voz.');}
   return false;
@@ -248,7 +250,7 @@ function reader(id){
       };
       const start=Math.max(output.currentTime,part.when);
       source.start(start);part.when=start+buffer.duration;
-      voiceLabel();state('speaking','Alex · hablando');
+      voiceLabel();state('speaking','Ultrón · hablando');
     }).catch(err=>{
       if(!active())return;
       stopReading();
@@ -256,8 +258,8 @@ function reader(id){
       state('thinking','Voz no disponible');
       const reason={blocked:'El navegador suspendió el audio. Pulsa Ajustar voz y Probar voz.',
         muted:'El volumen está en cero. Súbelo en Ajustar voz.',
-        tts:'No se recibió audio de Alex. Revisa KokoroVoz y el modelo FP32.'};
-      line('system',reason[err.message]||'No se pudo reproducir Alex. Prueba de nuevo en Ajustar voz.');
+        tts:'No se recibió audio de voz. Revisa KokoroVoz y el modelo FP32.'};
+      line('system',reason[err.message]||'No se pudo reproducir la voz. Prueba de nuevo en Ajustar voz.');
     });
   }
   function feed(chunk,final=false){
@@ -294,7 +296,7 @@ el('testVoice').onclick=async()=>{
   const id=++epoch;
   const sample='Buenos días, Cris. Soy Ultrón, tu asistente personal. ¿Por dónde quieres que empecemos hoy?';
   if(windowsVoice()){readWindows(sample,id);return;}
-  state('speaking','Preparando a Alex');
+  state('speaking','Preparando la voz de Ultrón');
   try{await reader(id).finish(sample);}
   finally{if(id===epoch)state('idle','En espera');}
 };
@@ -593,13 +595,24 @@ async function toggle(){
   if(phase!=='idle'){cancel();return;}
   const useHex=el('engine').value==='hex';
   const direct=el('sendMode').value==='direct'&&!msg.value&&!attached&&!attachment;
-  const id=++epoch;state('thinking','Solicitando micrófono');
+  const id=++epoch;state('thinking','Preparando micrófono');
+  el('device').textContent='Preparando';
   try{
+    audio=new AudioContext();
+    if(audio.state==='suspended')await audio.resume();
+    if(id!==epoch)return;
     const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
     if(id!==epoch){stream.getTracks().forEach(t=>t.stop());return;}
-    tracks=stream;audio=new AudioContext();analyser=audio.createAnalyser();analyser.fftSize=256;
+    tracks=stream;analyser=audio.createAnalyser();analyser.fftSize=2048;
     audio.createMediaStreamSource(stream).connect(analyser);
-    const chunks=[];recorder=new MediaRecorder(stream);
+    const chunks=[],track=stream.getAudioTracks()[0],samples=new Float32Array(analyser.fftSize);
+    const capture=recorder=new MediaRecorder(stream);
+    function discard(label){
+      if(id!==epoch)return;
+      cancel();state('idle',label);
+    }
+    capture.onerror=()=>discard('Error al grabar el audio');
+    track.onended=()=>discard('Se desconectó el micrófono');
     recorder.ondataavailable=e=>chunks.push(e.data);
     recorder.onstop=async()=>{
       if(id!==epoch)return;
@@ -623,14 +636,50 @@ async function toggle(){
           }
         }
         if(id!==epoch)return;
-        const send=direct&&recorder.userFinished&&!msg.value&&text.trim()&&text.length<=msg.maxLength;
+        const send=direct&&capture.userFinished&&!msg.value&&text.trim()&&text.length<=msg.maxLength;
         msg.value=(msg.value+' '+text).trim().slice(0,msg.maxLength);msg.focus();
         state('idle',text?'Revisa y envía':'No detecté voz');
         if(send)document.querySelector('form').requestSubmit();
       }catch{if(id===epoch)state('idle',useHex?'Revisa Hex y Nemotron':'Revisa Whisper local');}
     };
-    recorder.start();state('listening',direct?'Escuchando · pulsa para enviar · 30 s':'Escuchando · máximo 30 s');
-    timer=setTimeout(()=>{if(phase==='listening'){recorder.stop();release();state('thinking','Transcribiendo');}},30000);
+    let started=false,frames=0,lastVoice=null;
+    capture.onstart=()=>{started=true;};
+    capture.start(100);
+    const begin=performance.now();
+    meter=setInterval(()=>{
+      if(id!==epoch)return;
+      const now=performance.now();
+      if(lastVoice===null&&now-begin>=12000)return discard('No detecté voz. Inténtalo de nuevo.');
+      if(!started||track.muted||track.readyState!=='live'||audio.state!=='running'){
+        if(phase==='listening')discard('Se interrumpió el micrófono');
+        return;
+      }
+      analyser.getFloatTimeDomainData(samples);
+      let power=0;
+      for(const v of samples)power+=v*v;
+      const rms=Math.sqrt(power/samples.length);
+      if(phase!=='listening'){
+        if(!power){
+          el('status').textContent='Micrófono abierto · habla para comprobar la señal';
+          return;
+        }
+        state('listening',direct?'Escuchando · envío tras 3,5 s de silencio':'Escuchando · revisión tras 3,5 s de silencio');
+      }
+      if(rms>=0.006){
+        if(++frames>=3||lastVoice!==null)lastVoice=now;
+      }else{
+        frames=0;
+        if(lastVoice!==null&&now-lastVoice>=3500){
+          capture.userFinished=true;
+          finish();
+        }
+      }
+    },40);
+    function finish(){
+      if(id!==epoch||capture.state!=='recording')return;
+      capture.stop();release();state('thinking','Transcribiendo');
+    }
+    timer=setTimeout(()=>{if(id===epoch)finish();},30000);
   }catch{if(id===epoch){release();state('idle','Micrófono no disponible');}}
 }
 el('core').onclick=el('mic').onclick=toggle;

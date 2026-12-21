@@ -37,11 +37,11 @@ async function fetch(path,options){
 const source=fs.readFileSync(new URL('privado.js',root),'utf8');
 const sandbox={document,window,fetch,TextEncoder,TextDecoder,crypto:webcrypto,atob,btoa,confirm:()=>true,
   Option:class{},AbortController,NeuralOrb:{create:()=>({})},OrbParams:class{},requestAnimationFrame(){},
-  setInterval(){},clearTimeout,performance};
+  setInterval(){},clearInterval,clearTimeout,performance};
 vm.runInNewContext(source.replace(/^import .*;$/gm,''),sandbox);
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(get('model').value,'mimo-v2.6:9b-q4_K_M');
-assert.equal(get('voice').textContent,'Alex activo');
+assert.equal(get('voice').textContent,'ULTRON ACTIVO');
 vm.runInContext('speak=false;voiceLabel()',sandbox);
 function ask(){get('msg').value='hola';return form.onsubmit({preventDefault(){}});}
 for(let i=0;i<7;i++)await ask();
@@ -92,14 +92,26 @@ assert.equal(received,'Sí');
 sandbox.res=new Response('{"delta":"partial"}\n');
 await assert.rejects(vm.runInContext('readStream(res,collect)',sandbox),/incomplete/);
 let submitted=0;
+let clock=0,level=0;
+class MicContext{
+  state='running';
+  createAnalyser(){return {getFloatTimeDomainData(buffer){buffer.fill(level);}};}
+  createMediaStreamSource(){return {connect(){}};}
+  close(){}
+}
+function tick(ms,value){clock+=ms;level=value;sandbox.tick();}
 form.requestSubmit=()=>submitted++;
 get('msg').focus=()=>{};
 get('engine').value='hex';get('sendMode').value='direct';
 Object.assign(sandbox,{
-  Blob,DataView,setTimeout,
-  navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[]})}},
-  AudioContext:class{createAnalyser(){return {};}createMediaStreamSource(){return {connect(){}};}close(){}},
-  MediaRecorder:class{start(){}stop(){sandbox.done=this.onstop();}},
+  Blob,DataView,setTimeout,performance:{now:()=>clock},
+  setInterval(fn){sandbox.tick=fn;return 7;},clearInterval(){sandbox.tick=null;},
+  navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[],getAudioTracks:()=>[{readyState:"live",label:"P40i"}]})}},
+  AudioContext:MicContext,
+  MediaRecorder:class{
+    start(){this.state='recording';this.onstart();this.ondataavailable({data:new Blob(['wav'])});}
+    stop(){this.state='inactive';sandbox.done=this.onstop();}
+  },
   OfflineAudioContext:class{async decodeAudioData(){return {getChannelData:()=>new Float32Array([0,-1,1])};}},
   fetch:async(path,opts)=>{
     assert.equal(path,'/voz');assert.equal(opts.body.type,'audio/wav');
@@ -110,12 +122,25 @@ Object.assign(sandbox,{
 });
 async function record(text){
   get('msg').value=text;get('msg').maxLength=8000;
-  await get('mic').onclick();await get('mic').onclick();await sandbox.done;
+  await get('mic').onclick();tick(40,.02);await get('mic').onclick();await sandbox.done;
 }
 await record('');assert.equal(submitted,1);
 await record('borrador');assert.equal(submitted,1);assert.equal(get('msg').value,'borrador voz local');
 get('sendMode').value='review';await record('');assert.equal(submitted,1);
 console.log('Voz y flujo OK: WAV, envío directo, borrador, revisión y cortes UTF-8.');
+get('sendMode').value='direct';get('msg').value='';
+await get('mic').onclick();tick(200,0);
+assert.doesNotMatch(get('status').textContent,/Escuchando/);
+tick(40,.02);tick(40,.02);tick(40,.02);
+assert.match(get('status').textContent,/Escuchando/);
+assert.equal(get('device').textContent,'P40i');tick(3000,0);tick(40,.02);tick(3499,0);
+assert.equal(submitted,1);tick(1,0);await sandbox.done;
+assert.equal(submitted,2);
+get('msg').value='';await get('mic').onclick();tick(12000,0);
+assert.equal(submitted,2);assert.equal(sandbox.tick,null);assert.equal(get('msg').value,'');
+await get('mic').onclick();tick(40,.02);vm.runInContext('cancel()',sandbox);
+assert.equal(sandbox.tick,null);assert.equal(submitted,2);
+console.log('Inicio de captura, pausa, reanudación, silencio y cancelación OK.');
 const phrases=[],sources=[];
 get('rate').value='1';get('level').value='100';
 sandbox.AudioContext=class{
@@ -168,7 +193,7 @@ assert.equal(calls.length,4);
 console.log('Piloto OK: ejecución directa, dictado y rechazo de órdenes ambiguas.');
 const events=[];
 get('sendMode').value='direct';
-sandbox.AudioContext=class{createAnalyser(){return {};}createMediaStreamSource(){return {connect(){}};}close(){}};
+sandbox.AudioContext=MicContext;
 sandbox.fetch=async(path,opts)=>{
   events.push(path);
   if(path==='/aplicaciones')return {ok:true,json:async()=>({apps:['Foxmail','Prueba Nueva']})};

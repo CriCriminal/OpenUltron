@@ -54,7 +54,7 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
 <button id="load" disabled>Cargar</button></div>
 <span id="badge">● LOCAL</span><time class="jv-clock" id="clock"></time><button id="clear">Borrar chat</button><button id="quit">Salir</button></div></header>
 <main class="jv-stage">
-<aside class="jv-panel jv-log"><h2>Conversación</h2><div class="jv-log-body" id="chat" aria-live="polite"><p class="jv-hint">Escribe una consulta o pulsa la esfera para hablar. Pulsa otra vez para terminar y enviar. Para editar primero, elige «Revisar» en Sistema.</p></div></aside>
+<aside class="jv-panel jv-log"><h2>Conversación</h2><div class="jv-log-body" id="chat" aria-live="polite"><p class="jv-hint">Escribe una consulta o pulsa la esfera para hablar. Espera «Escuchando». Tras 3,5 segundos de silencio se envía tu consulta. Para editar primero, elige «Revisar» en Sistema.</p></div></aside>
 <div class="jv-core-wrap"><button class="jv-core" id="core" aria-label="Iniciar o detener el micrófono"><svg viewBox="0 0 400 400" class="jv-rings" aria-hidden>
               <g class="r1"><circle cx="200" cy="200" r="192" stroke-width="9" stroke-dasharray="1.4 5.3" opacity=".55" /></g>
               <g class="r1"><circle cx="200" cy="200" r="192" stroke-width="16" stroke-dasharray="2.5 98" /></g>
@@ -66,7 +66,7 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
               <g class="jv-spin"><circle cx="200" cy="200" r="132" stroke-width="4" stroke-dasharray="90 740" /></g>
             </svg><canvas class="jv-canvas"></canvas></button>
 <div class="jv-status"><span class="jv-dot"></span><span id="status" role="status">En espera</span></div>
-<div class="jv-mode-pills"><button class="jv-vis-pill" id="mic">Hablar</button><button class="jv-vis-pill" id="voice" data-muted="__MUTED__">Alex activo</button><button class="jv-vis-pill" id="sound">Ajustar voz</button></div></div>
+<div class="jv-mode-pills"><button class="jv-vis-pill" id="mic">Hablar</button><button class="jv-vis-pill" id="voice" data-muted="__MUTED__">ULTRON ACTIVO</button><button class="jv-vis-pill" id="sound">Ajustar voz</button></div></div>
 <div class="jv-right"><aside class="jv-panel"><h2>Sistema</h2><p id="modelInfo" class="jv-hint" aria-live="polite"></p><dl>
 <div><dt>Contexto</dt><dd id="memory">Sin resumir</dd></div><div><dt>Motor</dt><dd>Ollama</dd></div><div><dt>Dictado</dt><dd><select id="engine" aria-label="Dictado"><option value="hex">Hex · ES</option><option value="whisper">Whisper · ES</option></select></dd></div><div><dt>Al terminar</dt><dd><select id="sendMode" aria-label="Al terminar de hablar"><option value="direct">Enviar</option><option value="review">Revisar</option></select></dd></div><div><dt>Micrófono</dt><dd id="device">Apagado</dd></div></dl></aside>
 <aside class="jv-panel"><h2>Privacidad</h2><dl><div><dt>Guardado</dt><dd>Manual</dd></div><div><dt>Cámara</dt><dd>Bloqueada</dd></div><div><dt>Piloto</dt><dd><label><input type="checkbox" id="pilot" autocomplete="off"> Windows</label></dd></div></dl><p class="jv-hint"><button type="button" id="scanApps" hidden>Actualizar aplicaciones</button><select id="action" aria-label="Acción directa" hidden></select> Al activar Piloto, las órdenes de voz y texto se ejecutan sin confirmación. Esc detiene la respuesta o descarta el dictado.</p></aside></div>
@@ -84,7 +84,7 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
 <label>Motor <select id="reader"><option value="alex">Alex · Kokoro FP32</option><option value="windows">Windows · ES</option></select></label>
 <label>Velocidad <output id="pace">1.00×</output><input type="range" id="rate" min="0.75" max="1.25" step="0.05" value="1"></label>
 <label>Volumen <output id="amount">100 %</output><input type="range" id="level" min="0" max="100" value="100"></label>
-<p>Alex lee el chat y los avisos de Piloto. Pulsa «Alex activo» para silenciarlo. La preferencia se guarda en este equipo. Esc interrumpe la reproducción.</p>
+<p>Ultrón lee el chat y los avisos de Piloto. Pulsa «ULTRON ACTIVO» para silenciarlo. La preferencia se guarda en este equipo. Esc interrumpe la reproducción.</p>
 <button id="testVoice">Probar voz</button> <button id="closeSound">Cerrar</button>
 </dialog>
 <dialog id="vault" aria-labelledby="vaultTitle">
