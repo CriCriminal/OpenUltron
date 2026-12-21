@@ -1,5 +1,8 @@
 name: Installer integration
 
+permissions:
+  contents: read
+
 on:
   pull_request:
     paths:
@@ -7,8 +10,6 @@ on:
       - 'src/ultron/cli/**'
       - 'tests/install/**'
       - '.github/workflows/installer-integration.yml'
-  schedule:
-    - cron: '0 6 * * *'
 
 jobs:
   container-matrix:

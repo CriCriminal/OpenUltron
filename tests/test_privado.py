@@ -1,0 +1,154 @@
+"""Pruebas sin audio físico, datos reales ni servicios externos."""
+import http.client
+import json
+import sys
+import threading
+import unittest
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import ultron_privado as u  # noqa: E402
+
+MODEL = next(iter(u.MODELS))
+
+
+def body(text="¿Cómo estás?"):
+    return {"model": MODEL, "ctx": 65536, "messages": [{"role": "user", "content": text}]}
+
+
+class FakeOllama(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, value):
+        raw = json.dumps(value).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        assert self.path == "/api/tags"
+        self.reply({"models": [self.server.model]})
+
+    def do_POST(self):
+        if self.path == "/api/show":
+            self.rfile.read(int(self.headers["Content-Length"]))
+            return self.reply(self.server.metadata)
+        assert self.path == "/api/chat"
+        obj = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.server.events.append(obj)
+        if obj["messages"][-1]["content"] == "esperar":
+            self.server.started.set()
+            self.connection.settimeout(4)
+            try:
+                if self.connection.recv(1) == b"":
+                    self.server.closed.set()
+            except ConnectionResetError:
+                self.server.closed.set()
+            return
+        text = "Resumen de prueba" if obj["options"]["num_predict"] == 768 else "¡Sí, señor!"
+        self.reply({"done": True, "message": {"content": text}})
+
+
+class PrivateTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
+        cls.panel = u.PrivateServer()
+        for server in (cls.fake, cls.panel):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            cls.addClassCleanup(server.server_close)
+            cls.addClassCleanup(server.shutdown)
+        endpoint = patch.object(u, "OLLAMA", f"http://127.0.0.1:{cls.fake.server_port}")
+        endpoint.start()
+        cls.addClassCleanup(endpoint.stop)
+
+    def setUp(self):
+        self.fake.events = []
+        self.fake.metadata = {"details": {"format": "gguf"}}
+        self.fake.model = {"name": MODEL}
+        self.fake.started = threading.Event()
+        self.fake.closed = threading.Event()
+
+    def post(self, data, path="/chat", rid=None, headers=None, wait=True):
+        c = http.client.HTTPConnection("127.0.0.1", self.panel.server_port, timeout=5)
+        self.addCleanup(c.close)
+        meta = {"Origin": self.panel.origin, "X-Ultron": self.panel.token,
+                "X-Request-ID": rid or str(uuid.uuid4())}
+        meta.update(headers or {})
+        c.request("POST", path, json.dumps(data), meta)
+        if not wait:
+            return c
+        r = c.getresponse()
+        return r.status, json.loads(r.read())
+
+    def test_assets(self):
+        self.assertEqual(len(self.panel.files), 6)
+        self.assertIn("jv-rings", self.panel.files["/"][1])
+        self.assertNotIn("https://", self.panel.files["/hud.css"][1])
+        self.assertIn("127.0.0.1:11434", Path(u.__file__).read_text(encoding="utf8"))
+
+    def test_isolation(self):
+        for bad in ({"Origin": "https://example.org"}, {"Host": "example.org"}, {"X-Ultron": "local"}):
+            self.assertEqual(self.post(body(), headers=bad)[0], 403)
+        self.assertEqual(self.post(body(), "/control")[0], 403)
+        for change in (dict(model="remote:cloud"), dict(ctx=8192),
+                       dict(messages=[{"role": "system", "content": "bad"}])):
+            self.assertEqual(self.post(body() | change)[0], 400)
+        self.assertFalse(self.fake.events)
+
+    def test_no_fallback(self):
+        for item in ({"name": "other"}, {"name": MODEL, "remote_host": "cloud"}):
+            self.fake.model = item
+            self.assertEqual(self.post(body())[0], 404)
+        self.assertFalse(self.fake.events)
+
+    def test_remote_alias(self):
+        self.fake.metadata["remote_host"] = "https://example.org"
+        self.assertEqual(self.post(body())[0], 404)
+        self.assertFalse(self.fake.events)
+
+    def test_chat(self):
+        self.assertEqual(self.post(body()), (200, {"text": "¡Sí, señor!"}))
+        event = self.fake.events[0]
+        self.assertEqual(event["options"]["num_ctx"], 65536)
+        self.assertTrue(event["stream"])
+        self.assertNotIn("tools", event)
+        self.assertEqual(event["messages"][-1]["content"], "¿Cómo estás?")
+
+    def test_compact(self):
+        data = body()
+        data["messages"] = [{"role": "assistant" if i % 2 else "user",
+                             "content": str(i) + "ñ" * 1850} for i in range(15)]
+        code, result = self.post(data)
+        self.assertEqual(code, 200)
+        self.assertEqual(len(self.fake.events), 2)
+        self.assertEqual(result["cut"] % 2, 0)
+        self.assertEqual(self.fake.events[1]["messages"][1:],
+                         result["prefix"] + data["messages"][result["cut"]:])
+        self.assertEqual(self.fake.events[1]["messages"][-1], data["messages"][-1])
+        self.assertEqual(result["prefix"][1]["role"], "assistant")
+
+    def test_abort(self):
+        c = self.post(body("esperar"), wait=False)
+        self.assertTrue(self.fake.started.wait(3))
+        c.close()
+        self.assertEqual(self.post(body())[0], 200)
+        self.assertTrue(self.fake.closed.wait(2))
+
+    def test_cancel(self):
+        rid = str(uuid.uuid4())
+        c = self.post(body("esperar"), rid=rid, wait=False)
+        self.assertTrue(self.fake.started.wait(3))
+        self.assertEqual(self.post({}, "/cancel", rid)[0], 200)
+        self.assertEqual(c.getresponse().status, 409)
+        self.assertTrue(self.fake.closed.wait(2))
+        self.assertEqual(self.post(body())[0], 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

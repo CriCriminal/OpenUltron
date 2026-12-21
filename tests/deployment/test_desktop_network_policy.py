@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 TAURI_CONFIG = ROOT / "frontend" / "src-tauri" / "tauri.conf.json"
 MACOS_INFO_PLIST = ROOT / "frontend" / "src-tauri" / "Info.plist"
-DESKTOP_WORKFLOW = ROOT / ".github" / "workflows" / "desktop.yml"
+DESKTOP_WORKFLOW = ROOT / ".github" / "archived-workflows" / "desktop.yml"
 
 
 def _csp_sources(directive: str) -> set[str]:

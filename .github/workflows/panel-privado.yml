@@ -1,0 +1,25 @@
+name: Panel privado
+on:
+  push:
+    branches: [main, adaptacion/es-CO, fix/panel-privado]
+  pull_request:
+    branches: [main, adaptacion/es-CO]
+permissions:
+  contents: read
+jobs:
+  local:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install httpx==0.28.1
+      - run: python tests/test_es_co_local.py
+      - run: python tests/test_privado.py
+      - run: node tests/panel-privado.mjs

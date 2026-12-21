@@ -1,10 +1,12 @@
 # OpenUltron en español de Colombia
 
-**[Instalación y privacidad · Leer antes de iniciar](LEEME-ES.md)**
+**[Inicio privado en Windows y guía de instalación](LEEME-ES.md)**
 
-Esta rama modifica el inicio de Windows. **Start Ultron.cmd** abre el panel privado con la esfera original, Ollama, dictado local y micrófono apagado al iniciar. El modo privado no ofrece automatización del equipo ni respaldo en la nube.
+Abre **Start Ultron.cmd** para usar la esfera original con Ollama local. El panel privado inicia con MiMo 9B a 64K. Incluye selección de modelo, resumen local y cancelación de consultas. No controla el escritorio. Los instaladores y servicios de la edición conectada se mantienen por separado.
 
-La documentación original que sigue describe el modo completo opcional, que puede conectarse a servicios externos. Para abrirlo, usa el comando alternativo de la guía en español.
+## Documentación de la edición conectada
+
+Los siguientes comandos, lanzamientos y funciones pertenecen al proyecto original. Pueden habilitar servicios externos, telemetría y automatización del equipo.
 
 ---
 

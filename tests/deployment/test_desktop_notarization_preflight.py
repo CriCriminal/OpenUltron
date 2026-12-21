@@ -37,7 +37,7 @@ def test_preflight_handles_notarytool_exit_status(
     tmp_path: Path, response: str, exit_code: int, diagnostic: str
 ) -> None:
     workflow = yaml.safe_load(
-        (ROOT / ".github/workflows/desktop.yml").read_text(encoding="utf-8")
+        (ROOT / ".github/archived-workflows/desktop.yml").read_text(encoding="utf-8")
     )
     script = next(
         step["run"]

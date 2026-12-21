@@ -131,3 +131,23 @@ learning.db
 minion_logs/
 *.oj-debug.json
 oj-debug.*.json
+
+# Ultrón privado: mantener los datos personales fuera de Git
+/.ultron-private/
+/memory/
+/recordings/
+/screenshots/
+/transcripts/
+/backups/
+/data/private/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-*
+*.db-wal
+*.db-shm
+*.gguf
+*.safetensors
+*.local.json
+*.private.json

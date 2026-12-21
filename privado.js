@@ -1,6 +1,6 @@
-import {NeuralOrb} from './neuralOrb';
-import {OrbParams} from './orbStates';
-import {drawSphere,makeMesh,fire} from './neuralSphere';
+import {NeuralOrb} from './neuralOrb.js';
+import {OrbParams} from './orbStates.js';
+import {drawSphere,makeMesh,fire} from './neuralSphere.js';
 const el=id=>document.getElementById(id), msg=el('msg'), chat=el('chat');
 let phase='idle', history=[], recorder, tracks, timer, epoch=0, request, speak=false;
 let since=0, last=0, volume=0, analyser, audio;
@@ -8,6 +8,7 @@ const canvas=document.querySelector('canvas'), orb=NeuralOrb.create(canvas), par
 const g=orb?null:canvas.getContext('2d'), mesh=orb?null:makeMesh();
 const states={idle:'idle',listening:'listen',thinking:'normal',speaking:'speak'};
 function state(next,label){
+  el('model').disabled=el('ctx').disabled=next!=='idle';
   phase=next; since=performance.now(); el('panel').className='jv jv-'+next;
   el('status').textContent=label;
   el('mic').textContent=next==='idle'?'Hablar':next==='listening'?'Terminar':'Detener';
@@ -37,19 +38,30 @@ function line(role,text){
   p.className='jv-line jv-'+(role==='assistant'?'ultron':role);
   p.append(b,document.createTextNode(text));chat.append(p);chat.scrollTop=chat.scrollHeight;
 }
+const session=document.querySelector('meta[name=session]').content;
+const headers=id=>({'X-Ultron':session,'X-Request-ID':id});
 async function local(path,body){
-  request=new AbortController();
-  const res=await fetch(path,{method:'POST',body,signal:request.signal,redirect:'error',
-    credentials:'omit',cache:'no-store',headers:{'X-Ultron':'local'}});
-  if(!res.ok)throw Error();
-  return (await res.json()).text.trim();
+  const job={id:crypto.randomUUID(),controller:new AbortController(),path};
+  request=job;
+  try{
+    const res=await fetch(path,{method:'POST',body,signal:job.controller.signal,redirect:'error',
+      credentials:'omit',cache:'no-store',headers:headers(job.id)});
+    if(!res.ok)throw new Error(String(res.status));
+    return await res.json();
+  }finally{if(request===job)request=null;}
 }
 function release(){
   clearTimeout(timer);tracks?.getTracks().forEach(t=>t.stop());tracks=null;
   analyser=null;audio?.close();audio=null;
 }
 function cancel(){
-  ++epoch;request?.abort();if(recorder?.state==='recording')recorder.stop();release();
+  ++epoch;
+  if(request){
+    if(request.path==='/chat')fetch('/cancel',{method:'POST',headers:headers(request.id),
+      credentials:'omit',redirect:'error',keepalive:true}).catch(()=>{});
+    request.controller.abort();
+  }
+  if(recorder?.state==='recording')recorder.stop();release();
   window.speechSynthesis?.cancel();state('idle','En espera');
 }
 const voice=()=>window.speechSynthesis?.getVoices().filter(v=>v.localService && /^es[-_]/i.test(v.lang))
@@ -64,11 +76,17 @@ window.speechSynthesis?.getVoices();
 document.querySelector('form').onsubmit=async e=>{
   e.preventDefault();const text=msg.value.trim();if(!text||phase!=='idle')return;
   const id=++epoch;msg.value='';line('user',text);state('thinking','Procesando en el equipo');
-  const turns=[...history.slice(-10),{role:'user',content:text}];
+  const turns=[...history,{role:'user',content:text}];
   try{
-    const result=await local('/chat',JSON.stringify(turns));
+    const reply=await local('/chat',JSON.stringify({messages:turns,model:el('model').value,ctx:Number(el('ctx').value)}));
+    const result=reply.text.trim();
     if(id!==epoch)return;
     if(!result)throw Error();
+    if(reply.cut){
+      turns.splice(0,reply.cut,...reply.prefix);
+      el('memory').textContent='Resumen local';
+      line('system','Se resumió el contexto anterior. El resumen puede omitir detalles.');
+    }
     history=[...turns,{role:'assistant',content:result}];line('assistant',result);
     const v=speak&&voice();
     if(v){
@@ -76,9 +94,13 @@ document.querySelector('form').onsubmit=async e=>{
       u.onend=u.onerror=()=>{if(id===epoch)state('idle','En espera');};
       state('speaking','Hablando');speechSynthesis.speak(u);return;
     }
-  }catch{
+  }catch(err){
     if(id!==epoch)return;
-    line('system','No se obtuvo respuesta local. Verifica que Ollama esté iniciado con qwen3.5:9b. No se usó la nube.');
+    if(!msg.value)msg.value=text;
+    const reasons={'404':'El modelo elegido no está instalado localmente. Revisa ollama list.',
+      '429':'Hay otra consulta en curso. Vuelve a intentarlo.',
+      '400':'Revisa el tamaño del contexto o borra el chat antes de reducirlo.'};
+    line('system',reasons[err.message]||'No se obtuvo respuesta local. Revisa Ollama. No se usó la nube.');
   }
   state('idle','En espera');
 };
@@ -97,9 +119,9 @@ async function toggle(){
       if(id!==epoch)return;
       release();state('thinking','Transcribiendo');
       try{
-        const text=await local('/voz',new Blob(chunks));
+        const {text}=await local('/voz',new Blob(chunks));
         if(id!==epoch)return;
-        msg.value=(msg.value+' '+text).trim().slice(0,4000);msg.focus();
+        msg.value=(msg.value+' '+text).trim().slice(0,msg.maxLength);msg.focus();
         state('idle',text?'Revisa y envía':'No detecté voz');
       }catch{if(id===epoch)state('idle','Revisa Whisper local');}
     };
@@ -108,7 +130,7 @@ async function toggle(){
   }catch{if(id===epoch){release();state('idle','Micrófono no disponible');}}
 }
 el('core').onclick=el('mic').onclick=toggle;
-el('clear').onclick=()=>{cancel();history=[];msg.value='';chat.replaceChildren();};
+el('clear').onclick=()=>{cancel();history=[];el('memory').textContent='Sin resumir';msg.value='';chat.replaceChildren();};
 window.addEventListener('keydown',e=>{if(e.key==='Escape')cancel();});
 window.addEventListener('pagehide',()=>el('clear').click());
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&tracks)cancel();});
