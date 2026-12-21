@@ -539,6 +539,27 @@ def open_installed(ident):
     )
 
 
+def show_inbox():
+    if os.name != "nt":
+        return False
+    system = Path(os.environ["SystemRoot"]) / "System32"
+    exe = system / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    try:
+        script = (ROOT / "bandeja.ps1").read_text(encoding="utf-8")
+        proc = subprocess.run(
+            [str(exe), "-NoProfile", "-NonInteractive", "-STA", "-Command", script],
+            cwd=system,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            timeout=8,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 class Pilot:
     def __init__(self):
         self.lock = threading.Lock()
@@ -555,10 +576,16 @@ class Pilot:
         if not self.lock.acquire(blocking=False):
             raise ValueError
         try:
-            if set(data) == {"installed"}:
+            if set(data) in ({"installed"}, {"installed", "inbox"}):
                 name = data["installed"]
                 if not isinstance(name, str) or name not in self.apps:
                     raise ValueError
+                if "inbox" in data:
+                    foxmail = name.lower().replace(" ", "") == "foxmail"
+                    if data["inbox"] is not True or not foxmail:
+                        raise ValueError
+                    open_installed(self.apps[name])
+                    return {"executed": "Abrir Foxmail", "inbox": show_inbox()}
                 open_installed(self.apps[name])
                 return {"executed": "Abrir " + name}
             if set(data) == {"expression", "open"} and type(data["open"]) is bool:

@@ -368,7 +368,11 @@ function arithmetic(raw){
   }
   return choices.length===1?choices[0]:null;
 }
+function requestWords(text){
+  return text.trim().replace(/^(?:(?:[¡¿]?(?:listo|ok|vale|bien|hola|oye|ultr[oó]n|por favor))[,!. ]+){1,4}/i,'');
+}
 function command(text){
+  text=requestWords(text);
   const cleaned=text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').trim()
     .replace(/\s+/g,' ').replace(/^[¿¡]?ultron[, ]+/,'').replace(/^por favor[, ]+/,'')
     .replace(/[, ]+por favor[.!?]?$/,'').replace(/[.!?]+$/,'');
@@ -398,7 +402,12 @@ async function pilot(action){
     const data=typeof action==='string'?{action}:action;
     const result=await local('/piloto',JSON.stringify(data),null,{'X-Piloto':pilotKey});
     if(id!==epoch)return;
-    if(result.expression){
+    if(data.inbox){
+      const status=result.inbox?'Seleccioné la bandeja de entrada de Foxmail. Se conserva el orden de tus correos.':
+        'Pedí a Windows abrir Foxmail. No pude confirmar una bandeja de entrada única. Selecciona Recibidos en Foxmail.';
+      line('system',status);
+      windowsReading=await sayNotice(status,id);
+    }else if(result.expression){
       const answer=result.expression+' = '+result.result;
       line('system',result.verified?'Verificado en Calculadora · '+answer:
         'Resultado local · '+answer+'. No pude verificar la pantalla. Deja una sola Calculadora abierta en modo Estándar.');
@@ -419,17 +428,20 @@ function normalizeName(s){
   return s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[ ._-]+/g,'');
 }
 function opening(text){
-  return text.trim().toLowerCase().replace(/^[¿¡]?ultr[oó]n[, ]+/,'')
+  return requestWords(text).toLowerCase()
     .replace(/^por favor[, ]+/,'').replace(/[, ]+por favor[.!]?$/,'').replace(/[.!?]+$/,'')
     .match(/^(?:abre|abrir|inicia|ejecuta|[aá]breme)\s+(?:(?:la|el)\s+)?(.{1,120})$/)?.[1];
 }
 function findApp(text){
   const target=opening(text);
   if(!target)return null;
-  const key=normalizeName(target);
+  const mail=/^(fox\s*mail)[, ]+(?:y |para )(?:mu[eé]strame|mostrarme|mostrar|ens[eé]ñame|ver|muestra|abre) (?:los |mis |la |el )?(?:(?:[uú]ltimos?|recientes?) )?(?:correos?(?: electr[oó]nicos?)?|mensajes?|bandeja de entrada|recibidos)(?: recientes?)?$/.exec(target);
+  const key=normalizeName(mail?mail[1]:target);
   if(!key)return null;
   const matches=installedApps.filter(name=>normalizeName(name)===key);
-  return matches.length===1?{installed:matches[0]}:null;
+  if(matches.length!==1)return null;
+  if(mail)return /^fox *mail$/i.test(matches[0])?{installed:matches[0],inbox:true}:null;
+  return {installed:matches[0]};
 }
 function pickCommand(text){return command(text)||findApp(text);}
 async function loadApps(){
@@ -570,6 +582,7 @@ document.querySelector('form').onsubmit=async e=>{
   }
   const action=el('pilot').checked&&canAct&&pickCommand(text);
   if(!action&&canAct&&opening(text)){
+    line('user',text);
     msg.value='';
     return notice(el('pilot').checked?
       'No identifiqué «'+opening(text)+'». Repite el nombre o selecciona la aplicación en Piloto.':

@@ -21,3 +21,8 @@ $code = $code.Replace('exit 0', 'return')
 if (($script:clicked -join ',') -ne 'clearButton,num5Button,num5Button,plusButton,num1Button,num0Button,num0Button,equalButton') {
     throw 'Unexpected calculator button sequence'
 }
+
+# Validate inbox automation initialization without touching actual windows.
+$inboxCode = Get-Content -Raw -LiteralPath .\bandeja.ps1
+[void][scriptblock]::Create($inboxCode)
+& ([scriptblock]::Create($inboxCode.Substring(0, $inboxCode.IndexOf('for ($attempt'))))

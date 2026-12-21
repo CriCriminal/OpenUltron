@@ -222,6 +222,17 @@ await record('');assert.equal(get('msg').value,'Abre Fox Mail.');
 await form.onsubmit({preventDefault(){}});
 get('msg').value='Abre Poy';await form.onsubmit({preventDefault(){}});
 assert.deepEqual(events,['/aplicaciones','/voz','/voz','/piloto']);
+for(const text of ['Listo, abre Foxmail y muéstrame los últimos correo.', 'Ultrón, abre Fox Mail y muestra la bandeja de entrada']){
+  sandbox.fetch=async(path,opts)=>{
+    events.push(path);
+    assert.deepEqual(JSON.parse(opts.body),{installed:'Foxmail',inbox:true});
+    return {ok:true,json:async()=>({inbox:true})};
+  };
+  get('msg').value=text;await form.onsubmit({preventDefault(){}});
+}
+assert.deepEqual(events.slice(4),['/piloto','/piloto']);
+assert.equal(vm.runInContext("pickCommand('no abras Foxmail')",sandbox),null);
+assert.equal(vm.runInContext("pickCommand('abre Foxmail y borra todo')",sandbox),null);
 console.log('Catálogo local y segunda transcripción OK.');
 const spoken=[],preferences=[];
 sandbox.fetch=async(path,opts)=>{

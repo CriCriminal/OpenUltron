@@ -343,6 +343,14 @@ class PrivateTests(unittest.TestCase):
         launch.assert_not_called()
         self.assertEqual(self.post({"installed": "Foxmail"}, "/piloto")[0], 200)
         launch.assert_called_once_with("Foxmail.Desktop")
+        mail = {"installed": "Foxmail", "inbox": True}
+        with patch.object(u, "show_inbox", return_value=True) as show:
+            other = mail | {"installed": "Editor"}
+            self.assertEqual(self.post(other, "/piloto")[0], 400)
+            self.assertEqual(self.post(mail | {"inbox": 1}, "/piloto")[0], 400)
+            show.assert_not_called()
+            self.assertTrue(self.post(mail, "/piloto")[1]["inbox"])
+            show.assert_called_once()
         self.assertFalse(self.fake.events)
 
     def test_alex(self):
