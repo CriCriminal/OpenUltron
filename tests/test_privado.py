@@ -197,11 +197,14 @@ class PrivateTests(unittest.TestCase):
         event = self.fake.events[0]
         self.assertEqual(event["options"]["num_ctx"], 65536)
         self.assertTrue(event["stream"])
+        self.assertIs(event["think"], False)
         self.assertNotIn("tools", event)
         self.assertEqual(event["messages"][-1]["content"], "¿Cómo estás?")
 
     def test_compact(self):
+        self.fake.model = {"name": "gemma4:12b-it-qat"}
         data = body()
+        data["model"] = self.fake.model["name"]
         data["messages"] = [
             {"role": "assistant" if i % 2 else "user", "content": str(i) + "ñ" * 1850}
             for i in range(15)
@@ -209,6 +212,8 @@ class PrivateTests(unittest.TestCase):
         code, result = self.post(data)
         self.assertEqual(code, 200)
         self.assertEqual(len(self.fake.events), 2)
+        for event in self.fake.events:
+            self.assertIs(event["think"], False)
         self.assertEqual(result["cut"] % 2, 0)
         self.assertEqual(
             self.fake.events[1]["messages"][1:],

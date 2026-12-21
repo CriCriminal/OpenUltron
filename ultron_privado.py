@@ -128,7 +128,7 @@ async def generate(client, model, ctx, messages, limit):
         "stream": True,
         "options": {"num_ctx": ctx, "num_predict": limit},
     }
-    if model in (DEFAULT_MODEL, "qwen3.5:9b"):
+    if model in (DEFAULT_MODEL, "qwen3.5:9b", "gemma4:12b-it-qat"):
         payload["think"] = False
     parts = []
     async with client.stream("POST", OLLAMA + "/api/chat", json=payload) as response:

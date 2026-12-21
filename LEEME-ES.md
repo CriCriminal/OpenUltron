@@ -12,7 +12,7 @@ py -3.12 -m venv .venv
 ollama list
 ```
 
-Si usas uv, también puedes crear el entorno con `uv venv --python 3.12` e instalar httpx con `uv pip install --python .venv/Scripts/python.exe httpx==0.28.1`. No hace falta instalar Node ni compilar el frontend. Si falta MiMo, puedes obtenerlo con `ollama pull mimo-v2.6:9b-q4_K_M`. Qwen es opcional.
+Si usas uv, también puedes crear el entorno con `uv venv --python 3.12` e instalar httpx con `uv pip install --python .venv/Scripts/python.exe httpx==0.28.1`. No hace falta instalar Node ni compilar el frontend. Si ya tienes un modelo compatible, no necesitas descargar otro. Para probar `gemma4:12b-it-qat`, selecciónalo en la lista y comienza con 32K. El panel envía `think: false` en el chat y la compactación para esta etiqueta.
 
 ## Uso
 
