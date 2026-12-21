@@ -23,3 +23,16 @@ jobs:
       - run: python tests/test_es_co_local.py
       - run: python tests/test_privado.py
       - run: node tests/panel-privado.mjs
+  formato:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ruff==0.17.5
+      - name: Comprobar formato de los módulos modificados
+        run: |
+          ruff format --diff ultron_privado.py src/ultron/ultron_desktop.py src/ultron/server/ultron_brain.py tests/test_es_co_local.py tests/test_privado.py tests/deployment/test_desktop_release_publish.py tests/deployment/test_release_artifact_validation.py tests/deployment/test_desktop_notarization_preflight.py
