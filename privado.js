@@ -283,27 +283,83 @@ window.speechSynthesis?.getVoices();
 let attachment=null;
 const apps=['calculadora','bloc de notas','paint','explorador de archivos','administrador de tareas'];
 const media=['sube el volumen','baja el volumen','silencio','reproducir o pausar'];
+const numbers=new Map();
+const units='cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte veintiuno veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve'.split(' ');
+for(let n=0;n<1000;n++){
+  const small=n%100;
+  const hundreds=['','ciento','doscientos','trescientos','cuatrocientos','quinientos','seiscientos','setecientos','ochocientos','novecientos'][Math.floor(n/100)];
+  const tens=['','','','treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'][Math.floor(small/10)];
+  const tail=small<30?units[small]:tens+(small%10?' y '+units[small%10]:'');
+  numbers.set(n===100?'cien':[hundreds,small||!n?tail:''].filter(Boolean).join(' '),n);
+}
+function operand(s){
+  return /^\d{1,6}$/.test(s)?Number(s):numbers.get(s);
+}
+function arithmetic(raw){
+  const words=raw.replace(/^(?:haz la suma de|suma|sumar|calcula|calcular|cuanto es|multiplica|divide|resta) (?:a |de )?/,'')
+    .replace(/\s*([+*/×÷−-])\s*/g,' $1 ').trim();
+  const ops={'mas':'+','+':'+','menos':'-','-':'-','−':'-','por':'*','*':'*','x':'*','×':'*',
+    'dividido entre':'/','dividido por':'/','entre':'/','/':'/','÷':'/'};
+  if(/^(?:suma|sumar|haz la suma de) /.test(raw))ops.y='+';
+  const choices=[];
+  for(const [word,op] of Object.entries(ops)){
+    const separator=' '+word+' ';
+    for(let i=words.indexOf(separator);i>=0;i=words.indexOf(separator,i+1)){
+      const a=operand(words.slice(0,i)),b=operand(words.slice(i+separator.length));
+      if(a===undefined||b===undefined)continue;
+      if(op==='/'&&(!b||a%b))continue;
+      const verb=raw.split(' ')[0];
+      const required={suma:'+',sumar:'+',resta:'-',divide:'/',multiplica:'*'}[verb];
+      if(required&&required!==op)continue;
+      choices.push(String(a)+op+b);
+    }
+  }
+  return choices.length===1?choices[0]:null;
+}
 function command(text){
-  const cleaned=text.toLowerCase().trim().replace(/^ultr[oó]n[, ]+/,'')
-    .replace(/^por favor[, ]+/,'').replace(/[, ]+por favor[.!]?$/,'').replace(/[.!]+$/,'');
+  const cleaned=text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').trim()
+    .replace(/\s+/g,' ').replace(/^[¿¡]?ultron[, ]+/,'').replace(/^por favor[, ]+/,'')
+    .replace(/[, ]+por favor[.!?]?$/,'').replace(/[.!?]+$/,'');
   if(media.includes(cleaned))return cleaned;
+  const calc=/^(abre|abrir|inicia|ahora|usa|en) (?:(?:la|el) )?calculadora?(?:(?:[,;.]? (?:y |para )?|,)(.+))?$/.exec(cleaned);
+  if(calc){
+    if(!calc[2])return 'calculadora';
+    const expression=arithmetic(calc[2].trim());
+    return expression?{expression,open:!['usa','en'].includes(calc[1])}:{unclear:true};
+  }
+  if(/^(suma|sumar|calcula|multiplica|divide|resta) /.test(cleaned)){
+    const expression=arithmetic(cleaned);
+    if(expression)return {expression,open:true};
+  }
   const match=/^(?:abre|abrir|inicia) (?:(?:la|el) )?(.+)$/.exec(cleaned);
   return match&&apps.includes(match[1])?match[1]:null;
 }
 async function pilot(action){
   if(phase!=='idle'||!el('pilot').checked)return;
-  const id=++epoch;
-  state('thinking','Preparando vista previa');
+  if(action.unclear){
+    line('system','No reconocí una operación única con dos enteros. Prueba «Abre la calculadora y suma 55 más 100».');
+    return;
+  }
+  const id=++epoch;let windowsReading=false;
+  state('thinking','Piloto · ejecutando en Windows');
   try{
-    const plan=await local('/piloto',JSON.stringify({action}));
+    const data=typeof action==='string'?{action}:action;
+    const result=await local('/piloto',JSON.stringify(data));
     if(id!==epoch)return;
-    const approve=confirm('Ultrón · Piloto de Windows\n\n'+plan.preview+'\n\n¿Permitir esta única acción? Caduca en 60 segundos.');
-    const result=await local('/piloto',JSON.stringify({ticket:plan.ticket,approve}));
-    if(id!==epoch)return;
-    line('system',(result.approved?'Solicitud enviada a Windows · ':'Cancelado · ')+result.preview);
+    if(result.expression){
+      const answer=result.expression+' = '+result.result;
+      line('system',result.verified?'Verificado en Calculadora · '+answer:
+        'Resultado local · '+answer+'. No pude verificar la pantalla. Deja una sola Calculadora abierta en modo Estándar.');
+      if(speak){
+        const phrase='El resultado es '+result.result+'.';
+        if(windowsVoice()){
+          windowsReading=readWindows(phrase,id);
+        }else await reader(id).finish(phrase);
+      }
+    }else line('system','Solicitud enviada a Windows · '+result.executed);
   }catch{
     if(id===epoch)line('system','No se confirmó la acción. Revisa Windows antes de repetirla.');
-  }finally{if(id===epoch)state('idle','En espera');}
+  }finally{if(id===epoch&&!windowsReading)state('idle','En espera');}
 }
 el('pilot').onchange=()=>{
   el('action').hidden=!el('pilot').checked;

@@ -25,6 +25,9 @@ jobs:
       - run: node tests/panel-privado.mjs
       - if: runner.os == 'Windows'
         run: ./tests/desktop-shortcut.ps1
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: ./tests/calculadora.ps1
   formato:
     runs-on: ubuntu-latest
     steps:

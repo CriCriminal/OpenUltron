@@ -64,7 +64,8 @@ Se reutiliza el entorno existente `%USERPROFILE%\KokoroVoz\.venv\Scripts\python.
 
 ## Piloto de Windows y adjuntos
 
-Activa **Piloto → Windows** en Privacidad. Elige una acción del menú o pide una sola acción por voz o por escrito. Ejemplos válidos son «Abre la calculadora», «Abre el bloc de notas», «Abre Paint», «Abre el explorador de archivos», «Abre el administrador de tareas», «Sube el volumen», «Baja el volumen», «Silencio» y «Reproducir o pausar». Revisa la vista previa. Aceptar autoriza solo esa acción durante un máximo de 60 segundos. Cancelar la descarta. El permiso se consume incluso si Windows devuelve un error.
+Activa **Piloto → Windows** en Privacidad. Mientras esté activo, el menú y las órdenes compatibles por voz o texto se ejecutan sin preguntar. Desactívalo cuando no lo uses. Una transcripción equivocada puede activar una acción. Ejemplos válidos son «Abre la calculadora», «Abre el bloc de notas», «Abre Paint», «Abre el explorador de archivos», «Abre el administrador de tareas», «Sube el volumen», «Baja el volumen», «Silencio» y «Reproducir o pausar».
+También puedes decir «Abre la calculadora y suma cincuenta y cinco más cien» o «En la calculadora multiplica 12 por 4». La segunda forma usa la ventana existente. Se admite una operación de suma, resta, multiplicación o división exacta con dos enteros de 0 a 999999 (en palabras hasta 999). El panel calcula el resultado por separado. Usa la Calculadora de Microsoft en modo Estándar y una sola ventana. La operación pulsa C para reemplazar el cálculo visible, introduce la fórmula y compara el resultado en pantalla. Si no logra verificarlo, lo indica. Esc no deshace una acción enviada a Windows.
 
 El panel reconoce órdenes completas sin adjuntos y con Piloto activado. Las demás consultas pasan al chat. Ni el modelo ni los documentos reciben acceso a la ejecución. No permite comandos arbitrarios, clics libres, eliminación de archivos o navegación autónoma. La confirmación de envío indica que Windows recibió la solicitud, sin verificar el estado de la ventana.
 
@@ -74,7 +75,7 @@ Pulsa **+** para adjuntar un archivo TXT, CSV, MD o JSON en UTF-8 de hasta 48 KB
 
 - Por defecto el panel conserva el texto en RAM. Cuando el historial supera el 75 % del presupuesto conservador o 1.023 mensajes, el mismo modelo resume intercambios antiguos y conserva los más recientes completos. El presupuesto cuenta bytes UTF-8 más un margen por mensaje, no tokens exactos. Puede compactar antes del límite real. Los resúmenes pueden omitir detalles. Si falla la operación, el historial de contexto anterior permanece intacto.
 - El panel escucha en un puerto temporal de 127.0.0.1, valida origen y sesión y consulta Ollama en el puerto 11434 y Hex en su puerto local al dictar. No admite una URL elegida por el cliente. Si falta el modelo, no hay sustitución automática. Usa una instalación de Ollama de confianza con pesos locales y sin redirecciones. El navegador, sus extensiones, Hex y Ollama son procesos independientes. Si requieres aislamiento total, verifica el funcionamiento sin conexión.
-- La cámara sigue bloqueada. La captura requiere selección manual y Piloto requiere aprobación individual. No se ha instalado Windows-MCP.
+- La cámara sigue bloqueada. La captura requiere selección manual y Piloto requiere activación manual. No se ha instalado Windows-MCP.
 - Guarda audios, capturas, bases de datos y credenciales fuera del repositorio. Las exclusiones de Git son una precaución adicional. No protegen archivos ya registrados.
 - En el repositorio completo se conserva el código de la edición conectada. Ejecutar `ultron.ultron_desktop` o los instaladores del proyecto original puede habilitar otros servicios y permisos. El acceso privado solo ejecuta `ultron_privado.py`.
 

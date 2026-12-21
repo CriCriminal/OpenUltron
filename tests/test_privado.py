@@ -233,26 +233,38 @@ class PrivateTests(unittest.TestCase):
         self.assertFalse(self.fake.events)
 
     @patch.object(u, "execute_action")
-    def test_approval(self, run):
+    def test_direct_pilot(self, run):
         path = "/piloto"
         data = {"action": "calculadora"}
         self.assertEqual(self.post(data, path, headers={"X-Ultron": "x"})[0], 403)
         self.assertEqual(self.post({"action": "calc.exe /x"}, path)[0], 400)
-        plan = self.post(data, path)[1]
-        self.assertEqual(plan["preview"], "Abrir Calculadora")
-        ok = {"ticket": plan["ticket"], "approve": True}
-        self.assertEqual(self.post(ok | data, path)[0], 400)
-        self.assertEqual(self.post(ok | {"approve": "sí"}, path)[0], 400)
-        self.assertEqual(self.post(ok | {"approve": False}, path)[0], 200)
-        self.assertEqual(self.post(ok, path)[0], 400)
-        ok["ticket"] = self.post(data, path)[1]["ticket"]
-        with patch.object(u.time, "monotonic", return_value=1e15):
-            self.assertEqual(self.post(ok, path)[0], 400)
+        self.assertEqual(self.post({"ticket": "x", "approve": True}, path)[0], 400)
+        self.assertEqual(self.post(data | {"path": "test"}, path)[0], 400)
         run.assert_not_called()
-        ok["ticket"] = self.post(data, path)[1]["ticket"]
-        self.assertEqual(self.post(ok, path)[0], 200)
-        self.assertEqual(self.post(ok, path)[0], 400)
+        self.assertEqual(self.post(data, path)[1]["executed"], "Abrir Calculadora")
         run.assert_called_once_with("calculadora")
+        self.assertFalse(self.fake.events)
+
+    @patch.object(u, "execute_action")
+    @patch.object(u, "calculate_windows", return_value=True)
+    def test_calculation(self, calculate, run):
+        data = {"expression": "55+100", "open": True}
+        for expr in ("55+100;cmd", "1/0", "5/2", "1.2+2", "1+2+3", "1+2\n"):
+            self.assertEqual(self.post(data | {"expression": expr}, "/piloto")[0], 400)
+        run.assert_not_called()
+        calculate.assert_not_called()
+        result = self.post(data, "/piloto")[1]
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["result"], 155)
+        run.assert_called_once_with("calculadora")
+        calculate.assert_called_once_with("55+100")
+        calculate.return_value = False
+        result = self.post(data | {"open": False}, "/piloto")[1]
+        self.assertFalse(result["verified"])
+        run.assert_called_once_with("calculadora")
+        self.assertEqual(u.formula("12*4")[1], 48)
+        self.assertEqual(u.formula("12/4")[1], 3)
+        self.assertEqual(u.formula("4-12")[1], -8)
         self.assertFalse(self.fake.events)
 
     @patch.object(u, "execute_action")

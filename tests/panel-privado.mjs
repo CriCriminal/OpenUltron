@@ -149,11 +149,18 @@ assert.equal(vm.runInContext("command('sube el volumen')",sandbox),'sube el volu
 const calls=[];
 sandbox.fetch=async(path,opts)=>{
   assert.equal(path,'/piloto');
-  calls.push(JSON.parse(opts.body));
-  return {ok:true,json:async()=>({preview:'Abrir Calculadora',ticket:'uno',approved:false})};
+  const data=JSON.parse(opts.body);calls.push(data);
+  return {ok:true,json:async()=>({...data,result:155,verified:true,executed:'Abrir Calculadora'})};
 };
-sandbox.confirm=()=>false;
-get('pilot').checked=true;get('msg').value='Abre la calculadora';
+sandbox.confirm=()=>{assert.fail('No debe solicitar aprobación');};
+get('pilot').checked=true;
+for(const text of ['Abre la calculadora','Ahora el calculador y suma a cincuenta y cinco más cien',
+  'Abre la calculadora y suma 55 + 100.', 'En la calculadora multiplica doce por cuatro']){
+  get('msg').value=text;await form.onsubmit({preventDefault(){}});
+}
+assert.deepEqual(calls,[{action:'calculadora'},{expression:'55+100',open:true},
+  {expression:'55+100',open:true},{expression:'12*4',open:false}]);
+get('msg').value='Abre la calculadora y suma 2 más 3 y abre paint';
 await form.onsubmit({preventDefault(){}});
-assert.deepEqual(calls,[{action:'calculadora'},{ticket:'uno',approve:false}]);
-console.log('Piloto OK: órdenes delimitadas y cancelación explícita.');
+assert.equal(calls.length,4);
+console.log('Piloto OK: ejecución directa, dictado y rechazo de órdenes ambiguas.');
