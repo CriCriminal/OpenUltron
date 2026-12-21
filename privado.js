@@ -64,12 +64,12 @@ async function readStream(res,onDelta){
     }
   }finally{reader.releaseLock();}
 }
-async function local(path,body,onDelta){
+async function local(path,body,onDelta,extra={}){
   const job={id:crypto.randomUUID(),controller:new AbortController(),path};
   request=job;
   try{
     const res=await fetch(path,{method:'POST',body,signal:job.controller.signal,redirect:'error',
-      credentials:'omit',cache:'no-store',headers:{...headers(job.id),Accept:onDelta?'application/x-ndjson':'application/json'}});
+      credentials:'omit',cache:'no-store',headers:{...headers(job.id),...extra,Accept:onDelta?'application/x-ndjson':'application/json'}});
     if(res.ok&&onDelta&&res.headers?.get('content-type')?.startsWith('application/x-ndjson'))
       return await readStream(res,onDelta);
     if(!res.ok)throw new Error(String(res.status));
@@ -361,14 +361,51 @@ async function pilot(action){
     if(id===epoch)line('system','No se confirmó la acción. Revisa Windows antes de repetirla.');
   }finally{if(id===epoch&&!windowsReading)state('idle','En espera');}
 }
-el('pilot').onchange=()=>{
-  el('action').hidden=!el('pilot').checked;
-  el('action').replaceChildren(new Option('Elegir acción…',''));
-  for(const name of [...apps,...media])el('action').append(new Option(name,name));
-};
+let installedApps=[],appScan=Promise.resolve();
+function normalizeName(s){
+  return s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[ ._-]+/g,'');
+}
+function opening(text){
+  return text.trim().toLowerCase().replace(/^[¿¡]?ultr[oó]n[, ]+/,'')
+    .replace(/^por favor[, ]+/,'').replace(/[, ]+por favor[.!]?$/,'').replace(/[.!?]+$/,'')
+    .match(/^(?:abre|abrir|inicia|ejecuta|[aá]breme)\s+(?:(?:la|el)\s+)?(.{1,120})$/)?.[1];
+}
+function findApp(text){
+  const target=opening(text);
+  if(!target)return null;
+  const key=normalizeName(target);
+  if(!key)return null;
+  const matches=installedApps.filter(name=>normalizeName(name)===key);
+  return matches.length===1?{installed:matches[0]}:null;
+}
+function pickCommand(text){return command(text)||findApp(text);}
+async function loadApps(){
+  const select=el('action');
+  installedApps=[];
+  const enabled=el('pilot').checked;
+  select.hidden=el('scanApps').hidden=!enabled;
+  if(!enabled)return;
+  select.replaceChildren(new Option('Buscando aplicaciones…',''));
+  el('scanApps').disabled=true;
+  try{
+    const res=await fetch('/aplicaciones',{method:'POST',headers:headers(crypto.randomUUID()),
+      credentials:'omit',redirect:'error',cache:'no-store',body:'{}'});
+    if(!res.ok)throw Error();
+    const data=await res.json();
+    if(el('pilot').checked)installedApps=data.apps;
+  }catch{
+    line('system','No pude consultar Inicio. Siguen disponibles los controles básicos.');
+  }finally{
+    el('scanApps').disabled=false;
+    select.replaceChildren(new Option('Elegir acción…',''));
+    for(const name of [...apps,...media])select.append(new Option(name,name));
+    installedApps.forEach((name,i)=>select.append(new Option(name,'app:'+i)));
+  }
+}
+el('pilot').onchange=el('scanApps').onclick=()=>{appScan=appScan.then(loadApps);};
 el('action').onchange=()=>{
   const name=el('action').value;el('action').value='';
-  if(name)pilot(name);
+  if(name)pilot(name.startsWith('app:')?{installed:installedApps[Number(name.slice(4))]}:name);
 };
 function dropAttachment(){
   attachment=null;el('attach').textContent='+';
@@ -436,7 +473,19 @@ el('screen').onclick=async()=>{
 };
 document.querySelector('form').onsubmit=async e=>{
   e.preventDefault();const text=msg.value.trim();if(!text||phase!=='idle')return;
-  const action=el('pilot').checked&&!attachment&&!attached&&command(text);
+  const canAct=!attachment&&!attached;
+  if(canAct&&opening(text)&&el('pilot').checked){
+    const stamp=epoch;
+    await appScan;
+    if(stamp!==epoch||msg.value.trim()!==text||phase!=='idle')return;
+  }
+  const action=el('pilot').checked&&canAct&&pickCommand(text);
+  if(!action&&canAct&&opening(text)){
+    line('system',el('pilot').checked?
+      'No identifiqué «'+opening(text)+'». Repite el nombre o selecciona la aplicación en Piloto.':
+      'Activa Piloto en Privacidad para abrir aplicaciones.');
+    msg.value='';return;
+  }
   if(action){msg.value='';line('user',text);return pilot(action);}
   if(!el('model').value){line('system','Elige un modelo local antes de enviar.');return;}
   const id=++epoch;msg.value='';line('user',text);state('thinking','Procesando en el equipo');
@@ -512,7 +561,20 @@ async function toggle(){
         const blob=new Blob(chunks);
         const data=useHex?await wav(blob):blob;
         if(id!==epoch)return;
-        const {text}=await local('/voz',data);
+        let {text}=await local('/voz',data);
+        if(id!==epoch)return;
+        if(useHex&&direct&&el('pilot').checked&&opening(text)){
+          await appScan;
+          if(id!==epoch)return;
+          if(!pickCommand(text)){
+            el('status').textContent='Revisando el nombre con Parakeet';
+            try{
+              const retry=await local('/voz',data,null,{'X-Ultron-ASR':'parakeet'});
+              const next=pickCommand(retry.text);
+              if(opening(retry.text)&&(apps.includes(next)||next?.installed))text=retry.text;
+            }catch{/* Se conserva la primera transcripción si el modelo no está disponible. */}
+          }
+        }
         if(id!==epoch)return;
         const send=direct&&recorder.userFinished&&!msg.value&&text.trim()&&text.length<=msg.maxLength;
         msg.value=(msg.value+' '+text).trim().slice(0,msg.maxLength);msg.focus();

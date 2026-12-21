@@ -43,7 +43,7 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
 #files::backdrop{background:#050103cc}#preview{max-width:100%;max-height:46vh}
 #excerpt{white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto}
 #files button{padding:10px;border:1px solid #752c2b;border-radius:8px;background:#290c0d;margin:6px 0}
-#action{display:block;width:100%;margin:6px 0}#action[hidden]{display:none}
+#action{display:block;width:100%;margin:6px 0}#scanApps{background:#290c0d;border:1px solid #752c2b;border-radius:7px;padding:5px}#action[hidden]{display:none}
 </style>
 <div class="jv jv-idle" id="panel"><div class="jv-grid"></div>
 <header class="jv-top"><div><div class="jv-brand">ULTRON</div><div class="jv-sub">Open Ultron · Nitish · ES-CO</div></div>
@@ -69,7 +69,7 @@ select{background:#1b0c10;color:inherit;border:1px solid var(--line);border-radi
 <div class="jv-mode-pills"><button class="jv-vis-pill" id="mic">Hablar</button><button class="jv-vis-pill" id="voice">Voz apagada</button><button class="jv-vis-pill" id="sound">Ajustar voz</button></div></div>
 <div class="jv-right"><aside class="jv-panel"><h2>Sistema</h2><p id="modelInfo" class="jv-hint" aria-live="polite"></p><dl>
 <div><dt>Contexto</dt><dd id="memory">Sin resumir</dd></div><div><dt>Motor</dt><dd>Ollama</dd></div><div><dt>Dictado</dt><dd><select id="engine" aria-label="Dictado"><option value="hex">Hex · ES</option><option value="whisper">Whisper · ES</option></select></dd></div><div><dt>Al terminar</dt><dd><select id="sendMode" aria-label="Al terminar de hablar"><option value="direct">Enviar</option><option value="review">Revisar</option></select></dd></div><div><dt>Micrófono</dt><dd id="device">Apagado</dd></div></dl></aside>
-<aside class="jv-panel"><h2>Privacidad</h2><dl><div><dt>Guardado</dt><dd>Manual</dd></div><div><dt>Cámara</dt><dd>Bloqueada</dd></div><div><dt>Piloto</dt><dd><label><input type="checkbox" id="pilot" autocomplete="off"> Windows</label></dd></div></dl><p class="jv-hint"><select id="action" aria-label="Acción directa" hidden></select> Al activar Piloto, las órdenes de voz y texto se ejecutan sin confirmación. Esc detiene la respuesta o descarta el dictado.</p></aside></div>
+<aside class="jv-panel"><h2>Privacidad</h2><dl><div><dt>Guardado</dt><dd>Manual</dd></div><div><dt>Cámara</dt><dd>Bloqueada</dd></div><div><dt>Piloto</dt><dd><label><input type="checkbox" id="pilot" autocomplete="off"> Windows</label></dd></div></dl><p class="jv-hint"><button type="button" id="scanApps" hidden>Actualizar aplicaciones</button><select id="action" aria-label="Acción directa" hidden></select> Al activar Piloto, las órdenes de voz y texto se ejecutan sin confirmación. Esc detiene la respuesta o descarta el dictado.</p></aside></div>
 </main><form class="jv-bar" autocomplete="off"><button type="button" id="attach" title="Adjuntar archivo o captura" aria-label="Adjuntar archivo o captura">+</button><button type="button" id="memBtn">Memoria</button><button type="button" id="detach" hidden>Quitar recuerdo</button><input id="msg" maxlength="8000" aria-label="Consulta" spellcheck="false" placeholder="Escribe tu consulta…" autocomplete="off"><button>Enviar</button></form></div>
 <dialog id="files" aria-label="Adjuntar al chat">
 <h2>Adjuntar al chat</h2>

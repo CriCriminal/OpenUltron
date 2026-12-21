@@ -43,7 +43,11 @@ class FakeOllama(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self.path.startswith("/transcriptions?"):
-            assert self.path == "/transcriptions?model=nemotron_3_5_asr&language=es"
+            assert self.path in (
+                "/transcriptions?model=nemotron_3_5_asr&language=es",
+                "/transcriptions?model=parakeet_v3&language=es",
+            )
+            self.server.asr = self.path
             assert self.headers["Authorization"] == "Bearer hex_" + "a" * 64
             assert self.headers["Content-Type"] == "audio/wav"
             assert self.rfile.read(int(self.headers["Content-Length"]))[:4] == b"RIFF"
@@ -283,6 +287,28 @@ class PrivateTests(unittest.TestCase):
         self.assertEqual(last["images"], [image["image"]])
         run.assert_not_called()
 
+    @patch.object(u, "open_installed")
+    @patch.object(u, "start_apps")
+    def test_apps(self, scan, launch):
+        scan.return_value = [
+            {"Name": "Editor", "AppID": "demo.Editor"},
+            {"Name": "Foxmail", "AppID": "Foxmail.Desktop"},
+            {"Name": "Desinstalar", "AppID": "demo.Uninstall"},
+            {"Name": "Ruta", "AppID": "C:/test.exe"},
+            {"Name": "Duplicado", "AppID": "id1"},
+            {"Name": "Duplicado", "AppID": "id2"},
+        ]
+        api = "/aplicaciones"
+        self.assertEqual(self.post({}, api, headers={"X-Ultron": "x"})[0], 403)
+        scan.assert_not_called()
+        self.assertEqual(self.post({}, api)[1]["apps"], ["Editor", "Foxmail"])
+        for name in ("Poy", "Duplicado", "C:/test.exe", "Desinstalar"):
+            self.assertEqual(self.post({"installed": name}, "/piloto")[0], 400)
+        launch.assert_not_called()
+        self.assertEqual(self.post({"installed": "Foxmail"}, "/piloto")[0], 200)
+        launch.assert_called_once_with("Foxmail.Desktop")
+        self.assertFalse(self.fake.events)
+
     def test_alex(self):
         invalid = [
             {},
@@ -337,6 +363,9 @@ class PrivateTests(unittest.TestCase):
                     u.hex_transcribe(audio.getvalue())
             with patch.object(u, "owns_listener", return_value=True):
                 self.assertEqual(u.hex_transcribe(audio.getvalue()), "voz local")
+                self.assertIn("nemotron", self.fake.asr)
+                u.hex_transcribe(audio.getvalue(), alternate=True)
+                self.assertIn("parakeet_v3", self.fake.asr)
         self.assertFalse(self.fake.events)
 
     def test_stream(self):

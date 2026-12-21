@@ -31,6 +31,7 @@ ROUTES = (
     "/salir",
     "/tts",
     "/piloto",
+    "/aplicaciones",
 )
 ROOT = Path(__file__).resolve().parent
 OLLAMA = "http://127.0.0.1:11434"
@@ -40,7 +41,8 @@ SYSTEM = (
     "Eres Ultrón. Responde en español de Colombia, con claridad y brevedad. "
     "No navegas por internet. Analizas textos adjuntos e imágenes si el modelo admite visión. "
     "No exploras discos ni ves pantalla automáticamente. Con + se adjunta texto, imagen o captura. "
-    "Piloto local permite abrir Calculadora, Bloc de notas, Paint, Explorador de archivos "
+    "Piloto local permite abrir aplicaciones del menú Inicio, como Calculadora, Bloc de notas, "
+    "Paint, Explorador de archivos "
     "y Administrador de tareas, ajustar volumen y alternar pausa. El usuario activa Piloto "
     "y puede pedir abre la calculadora y suma 55 más 100. Las órdenes compatibles son directas. "
     "Admite dos enteros positivos, suma, resta, multiplicación y división exacta. "
@@ -335,7 +337,7 @@ def owns_listener(pid, port):
     return False
 
 
-def hex_transcribe(audio):
+def hex_transcribe(audio, alternate=False):
     with wave.open(io.BytesIO(audio), "rb") as clip:
         if (
             clip.getframerate() != 16000
@@ -355,7 +357,8 @@ def hex_transcribe(audio):
         or not re.fullmatch(r"hex_[0-9a-f]{64}", token)
     ):
         raise RuntimeError
-    url = f"http://127.0.0.1:{port}/transcriptions?model=nemotron_3_5_asr&language=es"
+    model = "parakeet_v3" if alternate else "nemotron_3_5_asr"
+    url = f"http://127.0.0.1:{port}/transcriptions?model={model}&language=es"
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "audio/wav"}
     with httpx.Client(trust_env=False, follow_redirects=False, timeout=60) as client:
         response = client.post(url, headers=headers, content=audio)
@@ -467,9 +470,70 @@ def calculate_windows(expression):
     return proc.stdout.strip() == f"OK {expected}".encode()
 
 
+def start_apps():
+    """Solo nombres e identificadores de Inicio, nunca comandos del dictado."""
+    if os.name != "nt":
+        return []
+    system = Path(os.environ["SystemRoot"]) / "System32"
+    exe = system / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    script = (
+        "$ErrorActionPreference='Stop';"
+        "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);"
+        "ConvertTo-Json -Compress -InputObject @(Get-StartApps | Select-Object Name,AppID)"
+    )
+    proc = subprocess.run(
+        [str(exe), "-NoProfile", "-NonInteractive", "-Command", script],
+        cwd=system,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+        timeout=12,
+        check=True,
+    )
+    return json.loads(proc.stdout)
+
+
+def catalog_entries(items):
+    entries = {}
+    blocked = re.compile(
+        r"uninstall|desinstal|remove|eliminar|shutdown|reiniciar|reset|restablecer|"
+        r"powershell|terminal|cmd\.exe|command prompt|símbolo del sistema|"
+        r"wscript|cscript|regedit|rundll32|mshta|msiexec",
+        re.I,
+    )
+    for item in items:
+        name, ident = item.get("Name"), item.get("AppID")
+        if not isinstance(name, str) or not isinstance(ident, str):
+            continue
+        if not 1 <= len(name) <= 120 or not name.isprintable():
+            continue
+        simple = re.fullmatch(r"[\w.{}!()+ -]{1,240}", ident)
+        relative = re.fullmatch(r"\{[0-9A-Fa-f-]{36}\}(?:\\[\w.()+ -]+)+", ident)
+        if not (simple or relative) or ".." in ident:
+            continue
+        if blocked.search(name + " " + ident):
+            continue
+        entries.setdefault(name, set()).add(ident)
+    return {name: next(iter(ids)) for name, ids in entries.items() if len(ids) == 1}
+
+
+def open_installed(ident):
+    folder = Path(os.environ["SystemRoot"])
+    subprocess.Popen(
+        [str(folder / "explorer.exe"), "shell:AppsFolder\\" + ident], cwd=folder
+    )
+
+
 class Pilot:
     def __init__(self):
         self.lock = threading.Lock()
+        self.apps = {}
+
+    def refresh(self):
+        with self.lock:
+            self.apps = catalog_entries(start_apps())
+            return {"apps": sorted(self.apps, key=str.casefold)}
 
     def handle(self, data):
         if not isinstance(data, dict):
@@ -477,6 +541,12 @@ class Pilot:
         if not self.lock.acquire(blocking=False):
             raise ValueError
         try:
+            if set(data) == {"installed"}:
+                name = data["installed"]
+                if not isinstance(name, str) or name not in self.apps:
+                    raise ValueError
+                open_installed(self.apps[name])
+                return {"executed": "Abrir " + name}
             if set(data) == {"expression", "open"} and type(data["open"]) is bool:
                 expression, expected = formula(data["expression"])
                 if data["open"]:
@@ -716,7 +786,9 @@ class Panel(BaseHTTPRequestHandler):
         if not lock.acquire(timeout=0.6):
             return self.send(429)
         try:
-            if self.path == "/piloto":
+            if self.path == "/aplicaciones":
+                result = self.server.pilot.refresh()
+            elif self.path == "/piloto":
                 result = self.server.pilot.handle(json.loads(data))
             elif self.path == "/memoria":
                 result = vault(json.loads(data))
@@ -731,7 +803,11 @@ class Panel(BaseHTTPRequestHandler):
                     return self.send(409)
             else:
                 use_hex = self.headers.get("Content-Type") == "audio/wav"
-                result = {"text": hex_transcribe(data) if use_hex else transcribe(data)}
+                if use_hex:
+                    alternate = self.headers.get("X-Ultron-ASR") == "parakeet"
+                    result = {"text": hex_transcribe(data, alternate)}
+                else:
+                    result = {"text": transcribe(data)}
         except MissingModel:
             return self.send(404)
         except ValueError:
